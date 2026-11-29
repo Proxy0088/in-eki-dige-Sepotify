@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.app.core.designsystem.localization.LocalAppStrings
 import coil.compose.AsyncImage
 import com.music.app.core.designsystem.components.LiquidGlassSurface
 import com.music.app.core.designsystem.components.LiquidGlassVariant
@@ -199,6 +200,7 @@ fun LyricsSheet(
                             Spacer(modifier = Modifier.width(12.dp))
 
                             Column {
+                                val strings = LocalAppStrings.current
                                 Text(
                                     text = track.title,
                                     fontSize = 15.sp,
@@ -209,7 +211,7 @@ fun LyricsSheet(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (lyricsData?.isSynced == true) "Synced Lyrics • LRCLIB" else "Lyrics • ${track.artist}",
+                                    text = if (lyricsData?.isSynced == true) strings.syncedLyricsLrclib else strings.lyricsByArtist(track.artist),
                                     fontSize = 12.sp,
                                     color = if (lyricsData?.isSynced == true) Color(0xFF22D3EE) else Color(0xFFA1A1A6),
                                     maxLines = 1,
@@ -224,7 +226,7 @@ fun LyricsSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Close Lyrics",
+                                contentDescription = LocalAppStrings.current.closeLyricsDesc,
                                 tint = Color(0xFFA1A1A6),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -234,6 +236,7 @@ fun LyricsSheet(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // Content Area: Loading / Lyrics list / Empty
+                    val strings = LocalAppStrings.current
                     if (isLoading) {
                         Box(
                             modifier = Modifier
@@ -249,7 +252,7 @@ fun LyricsSheet(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "Loading lyrics...",
+                                    text = strings.loadingLyrics,
                                     fontSize = 13.sp,
                                     color = Color(0xFFA1A1A6)
                                 )
@@ -268,20 +271,20 @@ fun LyricsSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.MusicNote,
-                                    contentDescription = "No Lyrics",
+                                    contentDescription = strings.noLyricsFound,
                                     tint = Color(0xFF71717A),
                                     modifier = Modifier.size(42.dp)
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "No lyrics found for this song",
+                                    text = strings.noLyricsFound,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFFEDEDED)
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Lyrics are synchronized via LRCLIB catalog",
+                                    text = strings.lyricsSyncNote,
                                     fontSize = 12.sp,
                                     color = Color(0xFFA1A1A6),
                                     textAlign = TextAlign.Center

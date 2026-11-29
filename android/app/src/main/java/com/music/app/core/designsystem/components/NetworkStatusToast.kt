@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.app.core.designsystem.localization.LocalAppStrings
 
 enum class NetworkStatus {
     IDLE,
@@ -78,6 +79,7 @@ fun NetworkStatusToast(
                         color = textColor
                     )
                 } else if (status == NetworkStatus.OFFLINE) {
+                    val strings = LocalAppStrings.current
                     Box(
                         modifier = Modifier
                             .size(6.dp)
@@ -86,25 +88,26 @@ fun NetworkStatusToast(
                     )
                     Icon(
                         imageVector = Icons.Default.WifiOff,
-                        contentDescription = "Offline",
+                        contentDescription = strings.networkOfflineDesc,
                         tint = Color(0xFFF87171),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Internet connection lost • Reconnecting...",
+                        text = strings.networkLostMessage,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = textColor
                     )
                 } else {
+                    val strings = LocalAppStrings.current
                     Icon(
                         imageVector = Icons.Default.Wifi,
-                        contentDescription = "Online",
+                        contentDescription = strings.networkOnlineDesc,
                         tint = Color(0xFF34D399),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Internet connection restored",
+                        text = strings.networkRestoredMessage,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = textColor

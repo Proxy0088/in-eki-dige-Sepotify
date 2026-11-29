@@ -6,7 +6,9 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.music.app.core.media.AudioCoverFetcher
+import com.music.app.core.network.VpnResilientHttp
 import com.music.app.core.network.newpipe.NewPipeOkHttpDownloader
+import com.music.app.core.network.newpipe.StreamResolver
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 
@@ -14,6 +16,9 @@ class SepotifyApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Monitor VPN/network changes so stale sockets & IP-bound stream URLs are refreshed
+        VpnResilientHttp.addNetworkChangeListener { StreamResolver.clearCache() }
+        VpnResilientHttp.registerNetworkMonitor(this)
         // Initialize NewPipeExtractor with custom OkHttp Downloader once at startup
         NewPipe.init(NewPipeOkHttpDownloader.getInstance())
         // Enable iOS client fallback to bypass YouTube bot detection (LOGIN_REQUIRED) on VPN IPs
@@ -26,6 +31,7 @@ class SepotifyApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .okHttpClient { VpnResilientHttp.client }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25)

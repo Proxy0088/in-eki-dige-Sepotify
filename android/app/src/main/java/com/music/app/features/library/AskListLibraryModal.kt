@@ -1,5 +1,10 @@
 package com.music.app.features.library
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,11 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -30,14 +39,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.music.app.core.designsystem.theme.AudexFontFamily
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentGold
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
+import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.UbuntuFontFamily
+import com.music.app.core.designsystem.theme.tactileClickable
 
 @Composable
 fun AskListLibraryModal(
@@ -47,96 +61,142 @@ fun AskListLibraryModal(
     libraries: List<String> = listOf("Liked Songs", "Chill Waves", "Gaming Sessions", "Recent Grooves", "Favorites"),
     modifier: Modifier = Modifier
 ) {
-    if (!isOpen) return
+    val colors = LocalSepotifyColors.current
 
-    Box(
+    AnimatedVisibility(
+        visible = isOpen,
+        enter = fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+        exit = fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)),
         modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClose() },
-        contentAlignment = Alignment.Center
     ) {
-        val figmaModalShape = RoundedCornerShape(57.dp)
-
-        Column(
+        Box(
             modifier = Modifier
-                .width(360.dp)
-                .height(440.dp)
-                .shadow(elevation = 32.dp, shape = figmaModalShape)
-                .clip(figmaModalShape)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF2A2A2A).copy(alpha = 0.94f),
-                            Color(0xFF1A1A1A).copy(alpha = 0.96f),
-                            Color(0xFF0E0E0E).copy(alpha = 0.98f)
-                        )
-                    )
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.16f), figmaModalShape)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.68f else 0.40f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { /* intercept clicks inside */ }
-                .padding(top = 22.dp, start = 20.dp, end = 20.dp, bottom = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                ) { onClose() },
+            contentAlignment = Alignment.Center
         ) {
-            // Figma Node 118:695: "witch library you want to save ?"
-            Text(
-                text = "witch library you want to\nsave ?",
-                fontFamily = AudexFontFamily,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                lineHeight = 24.sp,
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
+            val modalShape = RoundedCornerShape(24.dp)
 
-            // 2-Column Grid
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            Column(
+                modifier = Modifier
+                    .animateEnterExit(
+                        enter = scaleIn(
+                            initialScale = 0.94f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+                        ),
+                        exit = scaleOut(
+                            targetScale = 0.96f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                        )
+                    )
+                    .width(340.dp)
+                    .height(400.dp)
+                    .shadow(elevation = 24.dp, shape = modalShape)
+                    .clip(modalShape)
+                    .background(colors.surfaceCard)
+                    .border(1.dp, colors.borderMedium, modalShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* consume click */ }
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(libraries) { libName ->
-                    val isHeart = libName.lowercase().contains("like") || libName.lowercase().contains("favorite")
-                    val itemShape = RoundedCornerShape(24.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        val strings = LocalAppStrings.current
+                        Text(
+                            text = strings.saveToLibrary,
+                            fontFamily = UbuntuFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = strings.collectionsCount(libraries.size),
+                            fontSize = 12.sp,
+                            color = colors.textSecondary
+                        )
+                    }
 
-                    Column(
+                    IconButton(
+                        onClick = onClose,
                         modifier = Modifier
-                            .height(110.dp)
-                            .clip(itemShape)
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), itemShape)
-                            .clickable {
-                                onSelectLibrary(libName)
-                                onClose()
-                            }
-                            .padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.borderSubtle, CircleShape)
                     ) {
                         Icon(
-                            imageVector = if (isHeart) Icons.Default.Favorite else Icons.Default.Bookmark,
-                            contentDescription = libName,
-                            tint = if (isHeart) Color(0xFFFB7185) else Color(0xFF999999),
-                            modifier = Modifier.size(32.dp)
+                            imageVector = Icons.Default.Close,
+                            contentDescription = LocalAppStrings.current.close,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = libName,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFEDEDED),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    }
+                }
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(libraries) { libName ->
+                        val isHeart = libName.lowercase().contains("like") || libName.lowercase().contains("favorite")
+                        val itemShape = RoundedCornerShape(16.dp)
+                        val iconTint = if (isHeart) colors.accentPrimary else AccentGold
+
+                        Column(
+                            modifier = Modifier
+                                .height(104.dp)
+                                .tactileClickable(pressedScale = 0.96f) {
+                                    onSelectLibrary(libName)
+                                    onClose()
+                                }
+                                .clip(itemShape)
+                                .background(colors.surfaceSubtle)
+                                .border(1.dp, colors.borderSubtle, itemShape)
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(iconTint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isHeart) Icons.Default.Favorite else Icons.Default.Bookmark,
+                                    contentDescription = libName,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = libName,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AudexFontFamily
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -73,13 +75,16 @@ fun TopCapsule(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Title (Audex font)
+                val colors = LocalSepotifyColors.current
+                val strings = LocalAppStrings.current
+
+                // Title (Ubuntu font)
                 Text(
-                    text = title.ifEmpty { "Home" },
+                    text = title.ifEmpty { strings.defaultTopTitle },
                     fontFamily = AudexFontFamily,
                     fontWeight = FontWeight.Normal,
                     fontSize = 32.sp,
-                    color = Color(0xFFEDEDED),
+                    color = colors.textPrimary,
                     letterSpacing = (-0.5).sp
                 )
 
@@ -109,8 +114,8 @@ fun TopCapsule(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.AccountCircle,
-                        contentDescription = "Profile and settings",
-                        tint = Color(0xFFD1D1D6),
+                        contentDescription = strings.profileAndSettingsDesc,
+                        tint = colors.accentPrimary,
                         modifier = Modifier.size(31.dp)
                     )
                 }

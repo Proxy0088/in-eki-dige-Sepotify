@@ -1,6 +1,7 @@
 package com.music.app.features.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,17 +35,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.music.app.core.designsystem.theme.AudexFontFamily
+import com.music.app.core.designsystem.localization.AppLanguage
+import com.music.app.core.designsystem.localization.LocalAppLanguage
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentGold
+import com.music.app.core.designsystem.theme.AccentMint
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
+import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.SepotifyToggle
+import com.music.app.core.designsystem.theme.UbuntuFontFamily
 
 @Composable
 fun SettingsModal(
@@ -55,296 +64,248 @@ fun SettingsModal(
     onToggleNationalNet: (Boolean) -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
+    currentLanguage: AppLanguage = LocalAppLanguage.current,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    if (!isOpen) return
+    val colors = LocalSepotifyColors.current
+    val strings = LocalAppStrings.current
 
-    Box(
+    AnimatedVisibility(
+        visible = isOpen,
+        enter = fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+        exit = fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)),
         modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClose() },
-        contentAlignment = Alignment.Center
     ) {
-        val modalShape = RoundedCornerShape(36.dp)
-
-        Column(
+        Box(
             modifier = Modifier
-                .width(340.dp)
-                .shadow(elevation = 32.dp, shape = modalShape)
-                .clip(modalShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF262836).copy(alpha = 0.95f),
-                            Color(0xFF141620).copy(alpha = 0.98f)
-                        )
-                    )
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.18f), modalShape)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.68f else 0.40f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { /* intercept clicks inside modal */ }
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) { onClose() },
+            contentAlignment = Alignment.Center
         ) {
-            // Header Row with Settings Icon, Title & Close Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            val modalShape = RoundedCornerShape(30.dp)
+
+            Column(
+                modifier = Modifier
+                    .animateEnterExit(
+                        enter = scaleIn(
+                            initialScale = 0.94f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+                        ),
+                        exit = scaleOut(
+                            targetScale = 0.96f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                        )
+                    )
+                    .width(340.dp)
+                    .shadow(elevation = 28.dp, shape = modalShape)
+                    .clip(modalShape)
+                    .background(colors.surfaceCard)
+                    .border(1.dp, colors.borderMedium, modalShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* consume click */ }
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accentPrimary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = strings.settingsTitle,
+                                tint = colors.accentPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                text = strings.settingsTitle,
+                                fontFamily = UbuntuFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = strings.settingsSubtitleShort,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onClose,
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.borderSubtle, CircleShape)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Column {
-                        Text(
-                            text = "Settings",
-                            fontFamily = AudexFontFamily,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Preferences and streaming",
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.6f)
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.1f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            // Option 1: IR Net Shield
-            val optShape = RoundedCornerShape(20.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(optShape)
-                    .background(
-                        if (isNationalNet) Color(0xFF064E3B).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.05f)
-                    )
-                    .border(
-                        1.dp,
-                        if (isNationalNet) Color(0xFF10B981).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.1f),
-                        optShape
-                    )
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isNationalNet) Color(0xFF10B981).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = "Shield",
-                            tint = if (isNationalNet) Color(0xFF34D399) else Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Text(
-                            text = "IR Net Shield",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Stream via domestic servers",
-                            fontSize = 10.sp,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = isNationalNet,
-                    onCheckedChange = onToggleNationalNet,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFF10B981),
-                        uncheckedThumbColor = Color(0xFFA1A1A6),
-                        uncheckedTrackColor = Color.White.copy(alpha = 0.15f)
-                    )
+                // Option 1: IR Net Shield
+                val optShape = RoundedCornerShape(18.dp)
+                val shieldBg by animateColorAsState(
+                    targetValue = if (isNationalNet) AccentMint.copy(alpha = 0.14f) else colors.surfaceSubtle,
+                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                    label = "shield_bg"
                 )
-            }
-
-            // Option 2: Language
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(optShape)
-                    .background(Color.White.copy(alpha = 0.05f))
-                    .border(1.dp, Color.White.copy(alpha = 0.1f), optShape)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.1f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Language,
-                            contentDescription = "Language",
-                            tint = Color(0xFF22D3EE),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Text(
-                            text = "Language",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Default interface language",
-                            fontSize = 10.sp,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.1f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "English",
-                        fontSize = 11.sp,
-                        color = Color.White
-                    )
-                }
-            }
-
-            // Option 3: Light Theme Switch
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(optShape)
-                    .background(
-                        if (!isDarkTheme) Color(0xFF78350F).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.05f)
-                    )
-                    .border(
-                        1.dp,
-                        if (!isDarkTheme) Color(0xFFF59E0B).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.1f),
-                        optShape
-                    )
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (!isDarkTheme) Color(0xFFF59E0B).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (!isDarkTheme) Icons.Default.WbSunny else Icons.Default.Nightlight,
-                            contentDescription = "Theme",
-                            tint = Color(0xFFFBBF24),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Text(
-                            text = "Theme",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = if (!isDarkTheme) "Light mode (Clean frost)" else "Dark mode (OLED)",
-                            fontSize = 10.sp,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = !isDarkTheme,
-                    onCheckedChange = { onToggleTheme(!it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFFF59E0B),
-                        uncheckedThumbColor = Color(0xFFA1A1A6),
-                        uncheckedTrackColor = Color.White.copy(alpha = 0.15f)
-                    )
+                val shieldBorder by animateColorAsState(
+                    targetValue = if (isNationalNet) AccentMint.copy(alpha = 0.42f) else colors.borderSubtle,
+                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                    label = "shield_border"
                 )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(optShape)
+                        .background(shieldBg)
+                        .border(1.dp, shieldBorder, optShape)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isNationalNet) AccentMint.copy(alpha = 0.22f) else colors.surfaceCard),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = strings.irNetShield,
+                                tint = if (isNationalNet) colors.accentMintText else colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = strings.irNetShield,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = strings.irNetShieldSubtitle,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    SepotifyToggle(
+                        checked = isNationalNet,
+                        onCheckedChange = onToggleNationalNet,
+                        checkedTrackColor = AccentMint
+                    )
+                }
+
+                // Option 2: Language Dropdown (UI/UX Pro Max)
+                LanguageSelectorRow(
+                    currentLanguage = currentLanguage,
+                    onSelectLanguage = onSelectLanguage,
+                    subtitle = strings.languageSubtitleShort,
+                    isCompactModal = true
+                )
+
+                // Option 3: Theme Switch
+                val themeBg by animateColorAsState(
+                    targetValue = if (!isDarkTheme) AccentGold.copy(alpha = 0.14f) else colors.surfaceSubtle,
+                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                    label = "theme_bg"
+                )
+                val themeBorder by animateColorAsState(
+                    targetValue = if (!isDarkTheme) AccentGold.copy(alpha = 0.42f) else colors.borderSubtle,
+                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                    label = "theme_border"
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(optShape)
+                        .background(themeBg)
+                        .border(1.dp, themeBorder, optShape)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AccentGold.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (!isDarkTheme) Icons.Default.WbSunny else Icons.Default.Nightlight,
+                                contentDescription = strings.appearanceTitle,
+                                tint = AccentGold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = strings.appearanceTitle,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = if (!isDarkTheme) strings.lightMode else strings.obsidianDark,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    SepotifyToggle(
+                        checked = !isDarkTheme,
+                        onCheckedChange = { onToggleTheme(!it) },
+                        checkedTrackColor = AccentGold
+                    )
+                }
             }
         }
     }

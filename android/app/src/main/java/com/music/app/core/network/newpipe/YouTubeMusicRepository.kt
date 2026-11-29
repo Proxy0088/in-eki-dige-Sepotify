@@ -24,50 +24,9 @@ object YouTubeMusicRepository {
     private const val TAG = "YouTubeMusicRepo"
     private const val CACHE_TTL_MS = 5 * 60 * 1000L // 5 minutes
 
-    /**
-     * Custom DNS resolver: system first, Google DoH JSON fallback for broken VPN DNS.
-     */
-    private val reliableDns = object : okhttp3.Dns {
-        override fun lookup(hostname: String): List<InetAddress> {
-            try {
-                val systemResult = okhttp3.Dns.SYSTEM.lookup(hostname)
-                if (systemResult.isNotEmpty()) return systemResult
-            } catch (_: Exception) {}
-
-            try {
-                val url = "https://dns.google/resolve?name=$hostname&type=A"
-                val req = Request.Builder().url(url)
-                    .header("Accept", "application/dns-json")
-                    .build()
-                val fallbackClient = OkHttpClient.Builder()
-                    .connectTimeout(5, TimeUnit.SECONDS)
-                    .readTimeout(5, TimeUnit.SECONDS)
-                    .build()
-                val resp = fallbackClient.newCall(req).execute()
-                val body = resp.body?.string() ?: ""
-                resp.close()
-                val json = JSONObject(body)
-                val answers = json.optJSONArray("Answer")
-                if (answers != null && answers.length() > 0) {
-                    val ips = mutableListOf<InetAddress>()
-                    for (i in 0 until answers.length()) {
-                        val data = answers.optJSONObject(i)?.optString("data") ?: continue
-                        try { ips.add(InetAddress.getByName(data)) } catch (_: Exception) {}
-                    }
-                    if (ips.isNotEmpty()) return ips
-                }
-            } catch (_: Exception) {}
-
-            return InetAddress.getAllByName(hostname).toList()
-        }
-    }
-
-    private val httpClient = OkHttpClient.Builder()
-        .dns(reliableDns)
+    private val httpClient = com.music.app.core.network.VpnResilientHttp.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .retryOnConnectionFailure(true)
         .build()
 
     private data class CachedResults(
@@ -726,25 +685,25 @@ object YouTubeMusicRepository {
 
         try {
             ensureActive()
-            // 1. Primary path: Robust NewPipe search without restrictive filters
+            // 1. Primary path: YouTube Music InnerTube WEB_REMIX (ytmusicapi-style JSON, official songs)
             var results = try {
-                val np = searchNewPipe(trimmed, limit)
-                Log.e(TAG, "searchNewPipe returned ${np.size} tracks")
-                np
+                val it = searchInnerTube(trimmed, limit)
+                Log.d(TAG, "searchInnerTube returned ${it.size} tracks")
+                it
             } catch (e: Exception) {
-                Log.e(TAG, "NewPipe search attempt failed, trying InnerTube fallback: ${e.message}", e)
+                Log.w(TAG, "InnerTube WEB_REMIX search failed, trying NewPipe fallback: ${e.message}")
                 emptyList()
             }
 
-            // 2. Secondary path: Fallback to InnerTube if NewPipe returned empty
+            // 2. Secondary path: Fallback to NewPipe if InnerTube returned empty
             if (results.isEmpty()) {
                 ensureActive()
                 results = try {
-                    val it = searchInnerTube(trimmed, limit)
-                    Log.e(TAG, "searchInnerTube returned ${it.size} tracks")
-                    it
+                    val np = searchNewPipe(trimmed, limit)
+                    Log.d(TAG, "searchNewPipe fallback returned ${np.size} tracks")
+                    np
                 } catch (e: Exception) {
-                    Log.e(TAG, "InnerTube fallback failed: ${e.message}", e)
+                    Log.w(TAG, "NewPipe search fallback failed: ${e.message}")
                     emptyList()
                 }
             }

@@ -50,7 +50,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.LocalIsDarkTheme
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import dev.chrisbanes.haze.HazeState
 
 enum class NavTab(val title: String) {
@@ -72,6 +74,8 @@ fun BottomNav(
     isPlaying: Boolean = false
 ) {
     val isDark = LocalIsDarkTheme.current
+    val accent = LocalSepotifyColors.current.accentPrimary
+    val strings = LocalAppStrings.current
 
     Box(
         modifier = modifier
@@ -96,7 +100,11 @@ fun BottomNav(
             ) {
                 NavTab.entries.forEach { tab ->
                     val isActive = activeTab == tab
-                    val label = tab.title
+                    val label = when (tab) {
+                        NavTab.HOME -> strings.navHome
+                        NavTab.SEARCH -> strings.navSearch
+                        NavTab.LIBRARY -> strings.navLibrary
+                    }
                     val interactionSource = remember { MutableInteractionSource() }
                     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -108,7 +116,7 @@ fun BottomNav(
 
                     val iconTint by animateColorAsState(
                         targetValue = if (isActive) {
-                            if (isDark) Color.White else Color(0xFF0F172A)
+                            accent
                         } else {
                             if (isDark) Color(0xFFB8B8BE) else Color(0xFF64748B)
                         },
@@ -128,13 +136,13 @@ fun BottomNav(
                                 brush = Brush.linearGradient(
                                     colors = if (isDark) {
                                         listOf(
-                                            Color.White.copy(alpha = 0.16f),
-                                            Color.White.copy(alpha = 0.05f)
+                                            accent.copy(alpha = 0.22f),
+                                            accent.copy(alpha = 0.08f)
                                         )
                                     } else {
                                         listOf(
-                                            Color(0xFF0F172A).copy(alpha = 0.12f),
-                                            Color(0xFF0F172A).copy(alpha = 0.06f)
+                                            accent.copy(alpha = 0.16f),
+                                            accent.copy(alpha = 0.06f)
                                         )
                                     }
                                 ),
@@ -157,7 +165,7 @@ fun BottomNav(
                             }
                             .border(
                                 width = 1.dp,
-                                color = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0x330F172A),
+                                color = accent.copy(alpha = 0.45f),
                                 shape = CircleShape
                             )
                     } else {
@@ -214,9 +222,9 @@ fun BottomNav(
                                                         .shadow(
                                                             elevation = 4.dp,
                                                             shape = CircleShape,
-                                                            spotColor = Color(0xFF22D3EE)
+                                                            spotColor = accent
                                                         )
-                                                        .background(Color(0xFF22D3EE), CircleShape)
+                                                        .background(accent, CircleShape)
                                                 )
                                             }
                                         }

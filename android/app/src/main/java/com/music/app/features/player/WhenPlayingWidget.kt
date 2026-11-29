@@ -40,18 +40,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.music.app.core.designsystem.components.AnimatedEqualizerBars
 import com.music.app.core.designsystem.components.LiquidGlassSurface
 import com.music.app.core.designsystem.components.LiquidGlassVariant
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentCoral
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import com.music.app.core.model.Track
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Native Mini Player Widget matching reference-web/src/components/WhenPlayingWidget.tsx
@@ -63,7 +71,7 @@ import dev.chrisbanes.haze.HazeState
 fun WhenPlayingWidget(
     currentTrack: Track?,
     isPlaying: Boolean,
-    progress: Float, // 0.0f to 1.0f
+    progressFlow: StateFlow<Float>, // Isolated flow to avoid root recompositions
     onTogglePlay: () -> Unit,
     onNextTrack: () -> Unit,
     onOpenPlayer: () -> Unit,
@@ -157,6 +165,9 @@ fun WhenPlayingWidget(
                         }
                     }
 
+                    val themeColors = LocalSepotifyColors.current
+                    val accent = themeColors.accentPrimary
+
                     // Track Title & Artist
                     Column(
                         modifier = Modifier
@@ -168,7 +179,7 @@ fun WhenPlayingWidget(
                             text = currentTrack.title,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFFEDEDED),
+                            color = themeColors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             letterSpacing = (-0.2).sp
@@ -177,7 +188,7 @@ fun WhenPlayingWidget(
                             text = currentTrack.artist,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Normal,
-                            color = Color(0xFFA1A1A6),
+                            color = themeColors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -197,7 +208,7 @@ fun WhenPlayingWidget(
                                     scaleY = playScale
                                 }
                                 .clip(CircleShape)
-                                .background(Color(0xFFEDEDED))
+                                .background(accent)
                                 .clickable(
                                     interactionSource = playInteraction,
                                     indication = null,
@@ -207,8 +218,8 @@ fun WhenPlayingWidget(
                         ) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF090A0F),
+                                contentDescription = if (isPlaying) LocalAppStrings.current.pause else LocalAppStrings.current.play,
+                                tint = themeColors.onAccentPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -222,7 +233,7 @@ fun WhenPlayingWidget(
                                     scaleY = nextScale
                                 }
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
+                                .background(if (themeColors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f))
                                 .clickable(
                                     interactionSource = nextInteraction,
                                     indication = null,
@@ -232,31 +243,51 @@ fun WhenPlayingWidget(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
-                                contentDescription = "Next Track",
-                                tint = Color(0xFFEDEDED),
+                                contentDescription = LocalAppStrings.current.nextTrack,
+                                tint = themeColors.textPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                // Mini Progress Line along bottom edge
-                Box(
+                // Mini Progress Line along bottom edge (isolated state read + GPU scaleX)
+                MiniProgressBar(
+                    progressFlow = progressFlow,
+                    accentColor = LocalSepotifyColors.current.accentPrimary,
+                    isDark = LocalSepotifyColors.current.isDark,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
                         .height(2.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraction = progress.coerceIn(0f, 1f))
-                            .background(Color(0xFF22D3EE))
-                    )
-                }
+                )
             }
         }
     }
+
+@Composable
+private fun MiniProgressBar(
+    progressFlow: StateFlow<Float>,
+    accentColor: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val progress by progressFlow.collectAsStateWithLifecycle()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(1.dp))
+            .background(if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = progress.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0.5f)
+                }
+                .background(accentColor)
+        )
+    }
+}

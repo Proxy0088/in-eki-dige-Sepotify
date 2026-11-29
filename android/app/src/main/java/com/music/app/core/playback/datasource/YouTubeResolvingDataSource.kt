@@ -63,10 +63,11 @@ class YouTubeResolvingDataSource(
 
             if (isRetryable) {
                 Log.w(TAG, "Stream open failed for $identifier (${e.message}), attempting force refresh (retry 1)...")
-                // Attempt 2: Force refresh once
+                // Attempt 2: Evict stale sockets & force refresh once
                 try {
                     upstreamDataSource.close()
                 } catch (_: Exception) {}
+                com.music.app.core.network.VpnResilientHttp.evictConnections()
 
                 directUrl = resolver.resolve(identifier, forceRefresh = true)
                     ?: throw (if (e is IOException) e else IOException(e))

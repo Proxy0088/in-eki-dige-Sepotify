@@ -83,6 +83,7 @@ import coil.request.SuccessResult
 import com.music.app.core.designsystem.components.LiquidGlassButton
 import com.music.app.core.designsystem.components.LiquidGlassSurface
 import com.music.app.core.designsystem.components.LiquidGlassVariant
+import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AudexFontFamily
 import com.music.app.core.model.Track
 import com.music.app.core.network.LyricsService
@@ -152,6 +153,10 @@ fun FullScreenPlayer(
     onSeek: (Float) -> Unit,
     onSeekToMs: ((Long) -> Unit)? = null,
     onAddToPlaylist: ((Track) -> Unit)? = null,
+    isShuffle: Boolean = false,
+    repeatMode: RepeatModeState = RepeatModeState.OFF,
+    onToggleShuffle: () -> Unit = {},
+    onToggleRepeat: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val playerHazeState = remember { HazeState() }
@@ -160,8 +165,6 @@ fun FullScreenPlayer(
 
     var isLiked by remember(track.id, track.isLiked) { mutableStateOf(track.isLiked) }
     var showLyrics by remember { mutableStateOf(false) }
-    var isShuffle by remember { mutableStateOf(false) }
-    var repeatMode by remember { mutableStateOf(RepeatModeState.OFF) }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableFloatStateOf(0f) }
 
@@ -324,22 +327,23 @@ fun FullScreenPlayer(
                     hazeState = playerHazeState,
                     variant = LiquidGlassVariant.ClearGlass,
                     tint = Color.White,
-                    contentDescription = "Collapse"
+                    contentDescription = LocalAppStrings.current.collapseDesc
                 )
 
                 // NOW PLAYING / LYRICS title
+                val strings = LocalAppStrings.current
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (showLyrics) "LYRICS" else "NOW PLAYING",
+                        text = if (showLyrics) strings.lyricsUpper else strings.nowPlayingUpper,
                         fontFamily = AudexFontFamily,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFA1A1A6),
-                        letterSpacing = 2.sp
+                        letterSpacing = 1.sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Original Track",
+                        text = strings.originalTrack,
                         fontFamily = AudexFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -356,7 +360,7 @@ fun FullScreenPlayer(
                     hazeState = playerHazeState,
                     variant = LiquidGlassVariant.ClearGlass,
                     tint = Color.White,
-                    contentDescription = "Options"
+                    contentDescription = strings.optionsDesc
                 )
             }
 
@@ -428,7 +432,7 @@ fun FullScreenPlayer(
                         } else if (lyricLines.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "No lyrics available for this song",
+                                    text = LocalAppStrings.current.noLyricsAvailable,
                                     fontFamily = AudexFontFamily,
                                     fontSize = 14.sp,
                                     color = Color(0xFFA1A1A6),
@@ -523,7 +527,7 @@ fun FullScreenPlayer(
                             tint = if (isLiked) Color(0xFFF43F5E) else Color.White,
                             hazeState = playerHazeState,
                             variant = LiquidGlassVariant.ClearGlass,
-                            contentDescription = "Like"
+                            contentDescription = LocalAppStrings.current.likeDesc
                         )
 
                         // Lyrics Toggle Button (ClearGlass)
@@ -534,7 +538,7 @@ fun FullScreenPlayer(
                             tint = if (showLyrics) Color(0xFFF59E0B) else Color.White,
                             hazeState = playerHazeState,
                             variant = LiquidGlassVariant.ClearGlass,
-                            contentDescription = "Lyrics"
+                            contentDescription = LocalAppStrings.current.lyricsDesc
                         )
                     }
                 }
@@ -664,10 +668,11 @@ fun FullScreenPlayer(
                         hazeState = playerHazeState,
                         variant = LiquidGlassVariant.ClearGlass,
                         tint = Color.White,
-                        contentDescription = "Previous"
+                        contentDescription = LocalAppStrings.current.previousTrack
                     )
 
                     // Main Play/Pause Capsule Pill (ClearGlass - Halos shine through!)
+                    val strings = LocalAppStrings.current
                     ClearGlassPillButton(
                         onClick = onTogglePlay,
                         hazeState = playerHazeState,
@@ -683,13 +688,13 @@ fun FullScreenPlayer(
                         ) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                contentDescription = if (isPlaying) strings.pause else strings.play,
                                 tint = Color.White,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isPlaying) "Pause" else "Play",
+                                text = if (isPlaying) strings.pause else strings.play,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -707,7 +712,7 @@ fun FullScreenPlayer(
                         hazeState = playerHazeState,
                         variant = LiquidGlassVariant.ClearGlass,
                         tint = Color.White,
-                        contentDescription = "Next"
+                        contentDescription = strings.nextTrack
                     )
                 }
 
@@ -720,7 +725,7 @@ fun FullScreenPlayer(
                 ) {
                     // Shuffle (ClearGlass)
                     ClearGlassPillButton(
-                        onClick = { isShuffle = !isShuffle },
+                        onClick = onToggleShuffle,
                         hazeState = playerHazeState,
                         modifier = Modifier
                             .weight(1f)
@@ -729,7 +734,7 @@ fun FullScreenPlayer(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Filled.Shuffle,
-                                contentDescription = "Shuffle",
+                                contentDescription = LocalAppStrings.current.shuffle,
                                 tint = if (isShuffle) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -744,6 +749,7 @@ fun FullScreenPlayer(
                             .weight(1.3f)
                             .height(44.dp)
                     ) {
+                        val strings = LocalAppStrings.current
                         Row(
                             modifier = Modifier.fillMaxSize(),
                             horizontalArrangement = Arrangement.Center,
@@ -751,13 +757,13 @@ fun FullScreenPlayer(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Headphones,
-                                contentDescription = "Audio Output",
+                                contentDescription = strings.audioOutputDesc,
                                 tint = Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "AUDIO",
+                                text = strings.audioBadge,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = 0.9f),
@@ -768,13 +774,7 @@ fun FullScreenPlayer(
 
                     // Repeat Cycle (ClearGlass)
                     ClearGlassPillButton(
-                        onClick = {
-                            repeatMode = when (repeatMode) {
-                                RepeatModeState.OFF -> RepeatModeState.ALL
-                                RepeatModeState.ALL -> RepeatModeState.ONE
-                                RepeatModeState.ONE -> RepeatModeState.OFF
-                            }
-                        },
+                        onClick = onToggleRepeat,
                         hazeState = playerHazeState,
                         modifier = Modifier
                             .weight(1f)
@@ -786,7 +786,7 @@ fun FullScreenPlayer(
                                     RepeatModeState.ONE -> Icons.Filled.RepeatOne
                                     else -> Icons.Filled.Repeat
                                 },
-                                contentDescription = "Repeat",
+                                contentDescription = LocalAppStrings.current.repeatDesc,
                                 tint = if (repeatMode != RepeatModeState.OFF) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.size(19.dp)
                             )

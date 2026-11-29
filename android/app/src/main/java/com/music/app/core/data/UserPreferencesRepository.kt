@@ -23,6 +23,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DOWNLOADED_TRACKS = stringSetPreferencesKey("downloaded_track_ids")
         val IS_NATIONAL_NET = booleanPreferencesKey("is_national_net")
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val USER_LIBRARIES = stringSetPreferencesKey("user_libraries")
         val RECENT_PLAYED_JSON = stringPreferencesKey("recent_played_tracks_json")
         val RECENT_SEARCHES_JSON = stringPreferencesKey("recent_searches_json")
@@ -47,9 +48,19 @@ class UserPreferencesRepository(private val context: Context) {
         preferences[PreferencesKeys.IS_DARK_THEME] ?: true
     }
 
-    // List of user custom playlists / folders
+    val appLanguage: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.APP_LANGUAGE] ?: "en"
+    }
+
+    suspend fun setAppLanguage(languageCode: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_LANGUAGE] = if (languageCode == "fa") "fa" else "en"
+        }
+    }
+
+    // List of user custom playlists / folders (no default playlists)
     val userLibraries: Flow<Set<String>> = context.dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.USER_LIBRARIES] ?: setOf("Chill Waves", "Gaming Sessions", "Recent Grooves")
+        preferences[PreferencesKeys.USER_LIBRARIES] ?: emptySet()
     }
 
     // Recently played tracks list (persisted to disk)
@@ -231,8 +242,44 @@ class UserPreferencesRepository(private val context: Context) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         context.dataStore.edit { preferences ->
-            val current = preferences[PreferencesKeys.USER_LIBRARIES] ?: setOf("Chill Waves", "Gaming Sessions", "Recent Grooves")
+            val current = preferences[PreferencesKeys.USER_LIBRARIES] ?: emptySet()
             preferences[PreferencesKeys.USER_LIBRARIES] = current + trimmed
+        }
+    }
+
+    suspend fun renamePlaylist(oldName: String, newName: String) {
+        val trimmedNew = newName.trim()
+        if (trimmedNew.isEmpty() || trimmedNew == oldName) return
+        context.dataStore.edit { preferences ->
+            val currentLibs = preferences[PreferencesKeys.USER_LIBRARIES] ?: emptySet()
+            preferences[PreferencesKeys.USER_LIBRARIES] = currentLibs.map { if (it == oldName) trimmedNew else it }.toSet()
+
+            val jsonStr = preferences[PreferencesKeys.PLAYLISTS_MAP_JSON] ?: ""
+            if (jsonStr.isNotEmpty()) {
+                val root = try { JSONObject(jsonStr) } catch (_: Exception) { JSONObject() }
+                if (root.has(oldName)) {
+                    val arr = root.optJSONArray(oldName)
+                    root.remove(oldName)
+                    if (arr != null) root.put(trimmedNew, arr)
+                    preferences[PreferencesKeys.PLAYLISTS_MAP_JSON] = root.toString()
+                }
+            }
+        }
+    }
+
+    suspend fun deletePlaylist(name: String) {
+        context.dataStore.edit { preferences ->
+            val currentLibs = preferences[PreferencesKeys.USER_LIBRARIES] ?: emptySet()
+            preferences[PreferencesKeys.USER_LIBRARIES] = currentLibs - name
+
+            val jsonStr = preferences[PreferencesKeys.PLAYLISTS_MAP_JSON] ?: ""
+            if (jsonStr.isNotEmpty()) {
+                val root = try { JSONObject(jsonStr) } catch (_: Exception) { JSONObject() }
+                if (root.has(name)) {
+                    root.remove(name)
+                    preferences[PreferencesKeys.PLAYLISTS_MAP_JSON] = root.toString()
+                }
+            }
         }
     }
 

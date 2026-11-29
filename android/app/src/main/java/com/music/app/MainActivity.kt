@@ -30,9 +30,20 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -46,6 +57,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.music.app.core.designsystem.localization.AppLanguage
+import com.music.app.core.designsystem.localization.EnglishStrings
+import com.music.app.core.designsystem.localization.LocalAppLanguage
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.localization.PersianStrings
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -57,15 +75,28 @@ import com.music.app.core.designsystem.components.NavTab
 import com.music.app.core.designsystem.components.NetworkStatus
 import com.music.app.core.designsystem.components.NetworkStatusToast
 import com.music.app.core.designsystem.components.TopCapsule
+import com.music.app.core.designsystem.theme.BackgroundDark
+import com.music.app.core.designsystem.theme.BackgroundLight
+import com.music.app.core.designsystem.theme.SepotifyMotion
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.animateColorAsState
+import androidx.palette.graphics.Palette
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.music.app.core.designsystem.theme.AccentCoral
 import com.music.app.core.designsystem.theme.SepotifyTheme
+import com.music.app.core.designsystem.theme.ensureContrastAccent
 import com.music.app.core.media.MediaStoreScanner
 import com.music.app.core.model.Track
 import com.music.app.core.playback.MusicPlayerManager
 import com.music.app.features.home.HomeScreen
 import com.music.app.features.library.AskListLibraryModal
 import com.music.app.features.library.LibraryScreen
+import androidx.media3.common.Player
 import com.music.app.features.player.FullScreenPlayer
 import com.music.app.features.player.LyricsSheet
+import com.music.app.features.player.RepeatModeState
 import com.music.app.features.player.WhenPlayingWidget
 import com.music.app.features.playlist.AddToPlaylistSheet
 import com.music.app.features.search.SearchScreen
@@ -100,17 +131,78 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val prefsRepo = remember { UserPreferencesRepository(context) }
             val isDarkTheme by prefsRepo.isDarkTheme.collectAsStateWithLifecycle(initialValue = true)
+            val appLanguageCode by prefsRepo.appLanguage.collectAsStateWithLifecycle(initialValue = "en")
+            val appLanguage = AppLanguage.fromCode(appLanguageCode)
+            val strings = if (appLanguage == AppLanguage.FA) PersianStrings else EnglishStrings
+            val layoutDirection = if (appLanguage == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val currentTrack by playerManager!!.currentTrack.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
-            SepotifyTheme(darkTheme = isDarkTheme) {
-                MainAppScreen(
-                    playerManager = playerManager!!,
-                    prefsRepo = prefsRepo,
-                    isDarkTheme = isDarkTheme,
-                    onToggleTheme = { dark ->
-                        scope.launch { prefsRepo.setDarkTheme(dark) }
+            var rawAccent by remember { mutableStateOf(AccentCoral) }
+            LaunchedEffect(currentTrack?.id, currentTrack?.coverUrl) {
+                val track = currentTrack
+                if (track == null) {
+                    rawAccent = AccentCoral
+                    return@LaunchedEffect
+                }
+                val fallback = track.gradientColors.firstOrNull() ?: AccentCoral
+                if (track.coverUrl.isNullOrEmpty()) {
+                    rawAccent = fallback
+                    return@LaunchedEffect
+                }
+                try {
+                    val req = ImageRequest.Builder(context)
+                        .data(track.coverUrl)
+                        .allowHardware(false)
+                        .size(128)
+                        .build()
+                    val res = context.imageLoader.execute(req)
+                    if (res is SuccessResult) {
+                        val bmp = (res.drawable as? BitmapDrawable)?.bitmap
+                        if (bmp != null) {
+                            val palette = withContext(Dispatchers.Default) {
+                                Palette.from(bmp).generate()
+                            }
+                            val pickedRgb = palette.vibrantSwatch?.rgb
+                                ?: palette.dominantSwatch?.rgb
+                                ?: palette.lightVibrantSwatch?.rgb
+                                ?: palette.mutedSwatch?.rgb
+                            rawAccent = if (pickedRgb != null) Color(pickedRgb) else fallback
+                        } else {
+                            rawAccent = fallback
+                        }
+                    } else {
+                        rawAccent = fallback
                     }
-                )
+                } catch (_: Exception) {
+                    rawAccent = fallback
+                }
+            }
+
+            val safeAccent = remember(rawAccent, isDarkTheme) {
+                ensureContrastAccent(rawAccent, isDarkTheme)
+            }
+            val animatedAccent by animateColorAsState(
+                targetValue = safeAccent,
+                animationSpec = SepotifyMotion.uiTween(320),
+                label = "dynamic_app_accent"
+            )
+
+            SepotifyTheme(darkTheme = isDarkTheme, accentColor = animatedAccent) {
+                CompositionLocalProvider(
+                    LocalAppStrings provides strings,
+                    LocalAppLanguage provides appLanguage,
+                    LocalLayoutDirection provides layoutDirection
+                ) {
+                    MainAppScreen(
+                        playerManager = playerManager!!,
+                        prefsRepo = prefsRepo,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = { dark ->
+                            scope.launch { prefsRepo.setDarkTheme(dark) }
+                        }
+                    )
+                }
             }
         }
     }
@@ -134,12 +226,16 @@ fun MainAppScreen(
 
     var activeTab by remember { mutableStateOf(NavTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
+    var requestedSearchMode by remember { mutableStateOf<com.music.app.features.search.SearchMode?>(null) }
+    var requestedSearchQuery by remember { mutableStateOf<String?>(null) }
+    var searchRequestTrigger by remember { mutableStateOf(0) }
+    var openLikedTrigger by remember { mutableStateOf(0) }
 
     // Collect states from ExoPlayer / MusicPlayerManager
     val isPlaying by playerManager.isPlaying.collectAsStateWithLifecycle()
+    val isShuffle by playerManager.isShuffle.collectAsStateWithLifecycle()
+    val exoRepeatMode by playerManager.repeatMode.collectAsStateWithLifecycle()
     val activePlayingTrack by playerManager.currentTrack.collectAsStateWithLifecycle()
-    val playbackProgress by playerManager.progress.collectAsStateWithLifecycle()
-    val currentPositionMs by playerManager.currentPositionMs.collectAsStateWithLifecycle()
     val playbackNotice by playerManager.playbackNotice.collectAsStateWithLifecycle()
 
     LaunchedEffect(playbackNotice) {
@@ -183,7 +279,8 @@ fun MainAppScreen(
         }
     }
 
-    val displayCurrentTrack = activePlayingTrack ?: tracksList.firstOrNull()
+    // Only show mini player when a track is actively loaded/played in this session
+    val displayCurrentTrack = activePlayingTrack
 
     fun loadLocalTracks() {
         scope.launch(Dispatchers.IO) {
@@ -241,18 +338,29 @@ fun MainAppScreen(
         }
     }
 
-    // Synchronize liked & downloaded state in tracksList
-    val syncedTracksList = remember(tracksList.toList(), likedIds, downloadedIds) {
-        tracksList.map { track ->
+    // Synchronize liked & downloaded state in tracksList (zero-allocation unless inputs change)
+    val syncedTracksList by remember {
+        androidx.compose.runtime.derivedStateOf {
+            tracksList.map { track ->
+                track.copy(
+                    isLiked = likedIds.contains(track.id),
+                    isDownloaded = downloadedIds.contains(track.id) || track.id.startsWith("device-") || track.url.startsWith("content://")
+                )
+            }
+        }
+    }
+
+    val syncedRecentTracks = remember(recentPlayedTracks, likedIds, downloadedIds) {
+        recentPlayedTracks.map { track ->
             track.copy(
                 isLiked = likedIds.contains(track.id),
-                isDownloaded = downloadedIds.contains(track.id)
+                isDownloaded = downloadedIds.contains(track.id) || track.id.startsWith("device-") || track.url.startsWith("content://")
             )
         }
     }
 
-    val likedCount = syncedTracksList.count { it.isLiked }
-    val downloadedCount = syncedTracksList.count { it.isDownloaded }
+    val likedCount = remember(syncedTracksList) { syncedTracksList.count { it.isLiked } }
+    val downloadedCount = remember(syncedTracksList) { syncedTracksList.count { it.isDownloaded } }
 
     BackHandler(enabled = isPlayerExpanded || showSettingsModal || showSocialModal || showAskListModal || trackForPlaylistDialog != null || showLyricsSheet) {
         when {
@@ -268,7 +376,7 @@ fun MainAppScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isDarkTheme) Color(0xFF07080B) else Color(0xFFF3F4F6))
+            .background(if (isDarkTheme) BackgroundDark else BackgroundLight)
     ) {
         // ── Single Permanent Full-Screen Haze Source ──
         // Placing haze here ensures that tab transitions, scrolling, or modal opens NEVER unregister or freeze blur!
@@ -282,39 +390,36 @@ fun MainAppScreen(
                 transitionSpec = {
                     when (targetState) {
                         NavTab.SEARCH -> {
-                            // Search page expands from center
                             (scaleIn(
-                                initialScale = 0.90f,
+                                initialScale = 0.96f,
                                 transformOrigin = TransformOrigin.Center,
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.78f)
-                            ) + fadeIn(animationSpec = tween(220))) togetherWith
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)
+                            ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
                             (scaleOut(
-                                targetScale = 0.96f,
+                                targetScale = 0.98f,
                                 transformOrigin = TransformOrigin.Center,
-                                animationSpec = tween(180)
-                            ) + fadeOut(animationSpec = tween(160)))
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
                         }
                         NavTab.HOME -> {
-                            // Home expands/slides from left to right
                             (slideInHorizontally(
-                                initialOffsetX = { -100 },
-                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(220))) togetherWith
+                                initialOffsetX = { -it / 8 },
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)
+                            ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
                             (slideOutHorizontally(
-                                targetOffsetX = { 100 },
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(160)))
+                                targetOffsetX = { it / 8 },
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
                         }
                         NavTab.LIBRARY -> {
-                            // Playlists expands/slides from right to left
                             (slideInHorizontally(
-                                initialOffsetX = { 100 },
-                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(220))) togetherWith
+                                initialOffsetX = { it / 8 },
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)
+                            ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
                             (slideOutHorizontally(
-                                targetOffsetX = { -100 },
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(160)))
+                                targetOffsetX = { -it / 8 },
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
                         }
                     }
                 },
@@ -325,12 +430,39 @@ fun MainAppScreen(
                     NavTab.HOME -> {
                         HomeScreen(
                             tracks = syncedTracksList,
+                            recentTracks = syncedRecentTracks,
                             currentTrack = displayCurrentTrack,
                             isPlaying = isPlaying,
                             onPlayTrack = { track ->
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, syncedTracksList)
                             },
+                            onPlayQueue = { track, queue ->
+                                scope.launch { prefsRepo.addRecentTrack(track) }
+                                playerManager.playTrack(track, queue)
+                            },
+                            onShufflePlay = {
+                                val pool = syncedTracksList.ifEmpty { syncedRecentTracks }
+                                if (pool.isNotEmpty()) {
+                                    val shuffled = pool.shuffled()
+                                    val pick = shuffled.first()
+                                    scope.launch { prefsRepo.addRecentTrack(pick) }
+                                    playerManager.playTrack(pick, shuffled)
+                                    if (!isShuffle) playerManager.toggleShuffle()
+                                }
+                            },
+                            onOpenLiked = {
+                                openLikedTrigger++
+                                activeTab = NavTab.LIBRARY
+                            },
+                            onOpenDevice = {
+                                requestedSearchMode = com.music.app.features.search.SearchMode.LOCAL
+                                requestedSearchQuery = null
+                                searchRequestTrigger++
+                                activeTab = NavTab.SEARCH
+                            },
+                            playlistsMap = playlistsMap,
+                            userLibraries = userLibraries.toSet(),
                             onToggleLike = { track ->
                                 scope.launch { prefsRepo.toggleLike(track.id) }
                             },
@@ -346,6 +478,7 @@ fun MainAppScreen(
                     NavTab.SEARCH -> {
                         SearchScreen(
                             tracks = syncedTracksList,
+                            recentTracks = syncedRecentTracks,
                             currentTrack = displayCurrentTrack,
                             isPlaying = isPlaying,
                             onPlayTrack = { track, queue ->
@@ -373,7 +506,10 @@ fun MainAppScreen(
                             },
                             onClearRecentSearches = {
                                 scope.launch { prefsRepo.clearRecentSearches() }
-                            }
+                            },
+                            requestedMode = requestedSearchMode,
+                            requestedQuery = requestedSearchQuery,
+                            requestTrigger = searchRequestTrigger
                         )
                     }
 
@@ -399,7 +535,14 @@ fun MainAppScreen(
                             userLibraries = userLibraries.toSet(),
                             onCreatePlaylist = { name ->
                                 scope.launch { prefsRepo.createPlaylist(name) }
-                            }
+                            },
+                            onRenamePlaylist = { oldName, newName ->
+                                scope.launch { prefsRepo.renamePlaylist(oldName, newName) }
+                            },
+                            onDeletePlaylist = { name ->
+                                scope.launch { prefsRepo.deletePlaylist(name) }
+                            },
+                            openLikedTrigger = openLikedTrigger
                         )
                     }
                 }
@@ -413,11 +556,12 @@ fun MainAppScreen(
             exit = fadeOut(animationSpec = tween(140)),
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
+            val strings = LocalAppStrings.current
             TopCapsule(
                 title = when (activeTab) {
-                    NavTab.HOME -> "Home"
-                    NavTab.SEARCH -> "Search"
-                    NavTab.LIBRARY -> "Library"
+                    NavTab.HOME -> strings.navHome
+                    NavTab.SEARCH -> strings.navSearch
+                    NavTab.LIBRARY -> strings.navLibrary
                 },
                 hazeState = rootHazeState,
                 onProfileClick = { showSocialModal = true }
@@ -432,6 +576,39 @@ fun MainAppScreen(
                 .align(Alignment.TopCenter)
                 .padding(top = 92.dp)
         )
+
+        // ── Bottom Progressive Blur Fade (native HazeProgressive behind BottomNav & Mini Player) ──
+        if (!isPlayerExpanded) {
+            val bgColor = if (isDarkTheme) BackgroundDark else BackgroundLight
+            val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.hazeChild(state = rootHazeState) {
+                    style = HazeStyle(
+                        backgroundColor = bgColor,
+                        tint = HazeTint(bgColor.copy(alpha = 0.65f)),
+                        blurRadius = 16.dp
+                    )
+                    progressive = HazeProgressive.verticalGradient(
+                        startIntensity = 0f,
+                        endIntensity = 1f
+                    )
+                }
+            } else {
+                Modifier.background(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to bgColor.copy(alpha = 0.72f),
+                        1f to bgColor.copy(alpha = 0.95f)
+                    )
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .then(blurMod)
+            )
+        }
 
         // ── Floating Mini Player Widget (Docked directly above BottomNav) ──
         val showMiniPlayer = !isPlayerExpanded && displayCurrentTrack != null
@@ -461,7 +638,7 @@ fun MainAppScreen(
                     WhenPlayingWidget(
                         currentTrack = displayCurrentTrack,
                         isPlaying = isPlaying,
-                        progress = playbackProgress,
+                        progressFlow = playerManager.progress,
                         onTogglePlay = { playerManager.togglePlay() },
                         onNextTrack = { playerManager.skipToNext() },
                         onOpenPlayer = { isPlayerExpanded = true },
@@ -509,6 +686,7 @@ fun MainAppScreen(
             ) + fadeOut()
         ) {
             if (displayCurrentTrack != null) {
+                val currentPositionMs by playerManager.currentPositionMs.collectAsStateWithLifecycle()
                 FullScreenPlayer(
                     track = displayCurrentTrack,
                     isPlaying = isPlaying,
@@ -522,7 +700,15 @@ fun MainAppScreen(
                     onSeekToMs = { playerManager.seekToPositionMs(it) },
                     onAddToPlaylist = { track ->
                         trackForPlaylistDialog = track
-                    }
+                    },
+                    isShuffle = isShuffle,
+                    repeatMode = when (exoRepeatMode) {
+                        Player.REPEAT_MODE_ALL -> RepeatModeState.ALL
+                        Player.REPEAT_MODE_ONE -> RepeatModeState.ONE
+                        else -> RepeatModeState.OFF
+                    },
+                    onToggleShuffle = { playerManager.toggleShuffle() },
+                    onToggleRepeat = { playerManager.toggleRepeat() }
                 )
             }
         }
@@ -547,7 +733,11 @@ fun MainAppScreen(
                 scope.launch { prefsRepo.setNationalNet(enabled) }
             },
             isDarkTheme = isDarkTheme,
-            onToggleTheme = onToggleTheme
+            onToggleTheme = onToggleTheme,
+            currentLanguage = LocalAppLanguage.current,
+            onSelectLanguage = { lang ->
+                scope.launch { prefsRepo.setAppLanguage(lang.code) }
+            }
         )
 
         AskListLibraryModal(
@@ -557,32 +747,45 @@ fun MainAppScreen(
         )
 
         // ── Liquid Glass "Add to Playlist / Favorites" Animated Sheet ──
-        if (trackForPlaylistDialog != null) {
-            AddToPlaylistSheet(
-                track = trackForPlaylistDialog,
-                isLiked = trackForPlaylistDialog?.let { likedIds.contains(it.id) } ?: false,
-                isDownloaded = trackForPlaylistDialog?.let { downloadedIds.contains(it.id) } ?: false,
-                playlists = userLibraries.toSet(),
-                playlistsMap = playlistsMap,
-                onToggleLike = { track ->
-                    scope.launch { prefsRepo.toggleLike(track.id) }
-                },
-                onToggleDownload = { track ->
-                    scope.launch { prefsRepo.toggleDownload(track.id) }
-                },
-                onTogglePlaylist = { playlistName, track ->
-                    scope.launch { prefsRepo.toggleTrackInPlaylist(playlistName, track) }
-                },
-                onCreatePlaylist = { newName ->
-                    scope.launch { prefsRepo.createPlaylist(newName) }
-                },
-                onDismiss = { trackForPlaylistDialog = null },
-                hazeState = rootHazeState
-            )
+        AnimatedVisibility(
+            visible = trackForPlaylistDialog != null,
+            enter = slideInVertically(
+                initialOffsetY = { it / 3 },
+                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+            ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 3 },
+                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST))
+        ) {
+            if (trackForPlaylistDialog != null) {
+                AddToPlaylistSheet(
+                    track = trackForPlaylistDialog,
+                    isLiked = trackForPlaylistDialog?.let { likedIds.contains(it.id) } ?: false,
+                    isDownloaded = trackForPlaylistDialog?.let { downloadedIds.contains(it.id) } ?: false,
+                    playlists = userLibraries.toSet(),
+                    playlistsMap = playlistsMap,
+                    onToggleLike = { track ->
+                        scope.launch { prefsRepo.toggleLike(track.id) }
+                    },
+                    onToggleDownload = { track ->
+                        scope.launch { prefsRepo.toggleDownload(track.id) }
+                    },
+                    onTogglePlaylist = { playlistName, track ->
+                        scope.launch { prefsRepo.toggleTrackInPlaylist(playlistName, track) }
+                    },
+                    onCreatePlaylist = { newName ->
+                        scope.launch { prefsRepo.createPlaylist(newName) }
+                    },
+                    onDismiss = { trackForPlaylistDialog = null },
+                    hazeState = rootHazeState
+                )
+            }
         }
 
         // ── Liquid Glass Synchronized Lyrics Sheet ──
         if (showLyricsSheet && displayCurrentTrack != null) {
+            val currentPositionMs by playerManager.currentPositionMs.collectAsStateWithLifecycle()
             LyricsSheet(
                 track = displayCurrentTrack,
                 currentTimeSec = (currentPositionMs / 1000).toInt(),

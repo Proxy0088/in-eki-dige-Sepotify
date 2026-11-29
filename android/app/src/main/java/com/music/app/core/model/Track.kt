@@ -1,5 +1,6 @@
 package com.music.app.core.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 enum class MoodType(val displayName: String) {
@@ -9,6 +10,7 @@ enum class MoodType(val displayName: String) {
     FOCUS("Focus")
 }
 
+@Immutable
 data class Track(
     val id: String,
     val title: String,

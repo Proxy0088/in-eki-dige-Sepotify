@@ -1,9 +1,21 @@
 package com.music.app.features.library
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,23 +32,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Construction
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,18 +66,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.music.app.core.designsystem.components.MusicRow
-import com.music.app.core.designsystem.theme.AudexFontFamily
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentGold
+import com.music.app.core.designsystem.theme.AccentMint
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
+import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.UbuntuFontFamily
+import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
 
+@androidx.compose.runtime.Immutable
 data class LibraryCollection(
     val id: String,
     val name: String,
@@ -64,6 +99,7 @@ data class LibraryCollection(
     val isDownloads: Boolean = false
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     tracks: List<Track>,
@@ -76,25 +112,44 @@ fun LibraryScreen(
     playlistsMap: Map<String, List<Track>> = emptyMap(),
     userLibraries: Set<String> = emptySet(),
     onCreatePlaylist: ((String) -> Unit)? = null,
+    onRenamePlaylist: ((String, String) -> Unit)? = null,
+    onDeletePlaylist: ((String) -> Unit)? = null,
+    openLikedTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val collections = remember(userLibraries) {
+    val colors = LocalSepotifyColors.current
+    val strings = LocalAppStrings.current
+    val haptics = LocalHapticFeedback.current
+
+    val collections = remember(userLibraries, strings) {
         val base = mutableListOf(
-            LibraryCollection("liked", "Liked Songs", isLiked = true),
-            LibraryCollection("downloads", "Downloads", isDownloads = true)
+            LibraryCollection("liked", strings.likedSongsDesc, isLiked = true),
+            LibraryCollection("downloads", strings.offlineLabel, isDownloads = true)
         )
-        val customLibs = if (userLibraries.isNotEmpty()) userLibraries else setOf("Chill Waves", "Gaming Sessions", "Recent Grooves")
-        customLibs.forEach { name ->
+        userLibraries.forEach { name ->
             base.add(LibraryCollection(name.lowercase(), name))
         }
         mutableStateListOf<LibraryCollection>().apply { addAll(base) }
     }
 
     var selectedCollection by remember { mutableStateOf<LibraryCollection?>(null) }
+    LaunchedEffect(openLikedTrigger) {
+        if (openLikedTrigger > 0) {
+            selectedCollection = collections.firstOrNull { it.isLiked }
+        }
+    }
+
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var showSortMenu by remember { mutableStateOf(false) }
-    var sortOption by remember { mutableStateOf("default") } // "default", "name", "count"
+    var sortOption by remember { mutableStateOf("default") }
+
+    // Long-press context dropdown & modal states
+    var dropdownTargetCol by remember { mutableStateOf<LibraryCollection?>(null) }
+    var renameTargetCol by remember { mutableStateOf<LibraryCollection?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var showSharePopup by remember { mutableStateOf(false) }
+    var deleteTargetCol by remember { mutableStateOf<LibraryCollection?>(null) }
 
     fun getTracksForCollection(col: LibraryCollection): List<Track> {
         return when {
@@ -108,380 +163,899 @@ fun LibraryScreen(
         }
     }
 
-    val sortedCollections = remember(collections, sortOption, tracks) {
+    val pinnedCollections = remember(collections) {
+        collections.filter { it.isLiked || it.isDownloads }
+    }
+
+    val customCollections = remember(collections, sortOption, tracks) {
+        val custom = collections.filter { !it.isLiked && !it.isDownloads }
         when (sortOption) {
-            "name" -> collections.sortedBy { it.name }
-            "count" -> collections.sortedByDescending { getTracksForCollection(it).size }
-            else -> collections
+            "name" -> custom.sortedBy { it.name }
+            "count" -> custom.sortedByDescending { getTracksForCollection(it).size }
+            else -> custom
         }
     }
 
-    AnimatedContent(
-        targetState = selectedCollection,
-        label = "library_view_transition"
-    ) { activeCol ->
-        if (activeCol == null) {
-            // ── Main Playlists List View ──
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 130.dp, bottom = 175.dp, start = 16.dp, end = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Header with counts & actions
-                item(key = "library_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "Playlists",
-                                fontFamily = AudexFontFamily,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFEDEDED)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${collections.size} playlists • ${tracks.size} tracks",
-                                fontSize = 12.sp,
-                                color = Color(0xFFA1A1A6)
-                            )
-                        }
-
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = selectedCollection,
+            transitionSpec = {
+                if (targetState != null) {
+                    (slideInHorizontally(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)) { it / 4 } +
+                        fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
+                        (slideOutHorizontally(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)) { -it / 6 } +
+                            fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
+                } else {
+                    (slideInHorizontally(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)) { -it / 4 } +
+                        fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
+                        (slideOutHorizontally(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)) { it / 6 } +
+                            fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
+                }
+            },
+            label = "library_view_transition"
+        ) { activeCol ->
+            if (activeCol == null) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 128.dp, bottom = 184.dp, start = 16.dp, end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Header
+                    item(key = "library_header") {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            // Add button
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                                    .clickable { showCreateDialog = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "New playlist",
-                                    tint = Color(0xFFEDEDED),
-                                    modifier = Modifier.size(18.dp)
+                            Column {
+                                Text(
+                                    text = strings.yourLibrary,
+                                    fontFamily = UbuntuFontFamily,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = strings.collectionsAndTracks(collections.size, tracks.size),
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary
                                 )
                             }
 
-                            // Sort dropdown
-                            Box {
-                                Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .tactileClickable(pressedScale = 0.95f) { showCreateDialog = true }
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                                        .clickable { showSortMenu = true },
-                                    contentAlignment = Alignment.Center
+                                        .background(colors.accentPrimary)
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.FilterList,
-                                        contentDescription = "Sort",
-                                        tint = Color(0xFFEDEDED),
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = strings.newPlaylistDesc,
+                                        tint = colors.onAccentPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = strings.newPlaylistShort,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onAccentPrimary
                                     )
                                 }
 
-                                DropdownMenu(
-                                    expanded = showSortMenu,
-                                    onDismissRequest = { showSortMenu = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Default") },
-                                        onClick = {
-                                            sortOption = "default"
-                                            showSortMenu = false
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Name (A-Z)") },
-                                        onClick = {
-                                            sortOption = "name"
-                                            showSortMenu = false
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Track Count") },
-                                        onClick = {
-                                            sortOption = "count"
-                                            showSortMenu = false
-                                        }
-                                    )
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .tactileClickable(pressedScale = 0.94f) { showSortMenu = true }
+                                            .clip(CircleShape)
+                                            .background(colors.surfaceCard)
+                                            .border(1.dp, colors.borderSubtle, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FilterList,
+                                            contentDescription = strings.sortDesc,
+                                            tint = colors.textPrimary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = showSortMenu,
+                                        onDismissRequest = { showSortMenu = false },
+                                        containerColor = colors.surfaceCard,
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = BorderStroke(1.dp, colors.borderMedium)
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(strings.sortDefault, color = colors.textPrimary, fontSize = 13.sp) },
+                                            onClick = { sortOption = "default"; showSortMenu = false }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(strings.sortNameAZ, color = colors.textPrimary, fontSize = 13.sp) },
+                                            onClick = { sortOption = "name"; showSortMenu = false }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(strings.sortTrackCount, color = colors.textPrimary, fontSize = 13.sp) },
+                                            onClick = { sortOption = "count"; showSortMenu = false }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Playlist Cards
-                items(sortedCollections, key = { it.id }) { col ->
-                    val colTracks = getTracksForCollection(col)
-                    val firstCover = colTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl
-
-                    val cardShape = RoundedCornerShape(18.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(68.dp)
-                            .clip(cardShape)
-                            .background(Color(0xFF12141C))
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), cardShape)
-                            .clickable { selectedCollection = col }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    // 2-Column Pinned Highlights (Liked & Downloads — no long-press menu)
+                    item(key = "pinned_highlights") {
                         Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Cover
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        brush = Brush.linearGradient(
-                                            listOf(Color(0xFF222533), Color(0xFF161822))
-                                        )
-                                    )
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                var hasFirstCover by remember(col.id) { mutableStateOf(false) }
+                            pinnedCollections.forEach { col ->
+                                val colTracks = getTracksForCollection(col)
+                                val accent = if (col.isLiked) colors.accentPrimary else colors.accentMintText
+                                val bgTint = if (col.isLiked) colors.accentPrimary.copy(alpha = 0.14f) else AccentMint.copy(alpha = 0.14f)
+                                val cardShape = RoundedCornerShape(20.dp)
 
-                                if (!firstCover.isNullOrEmpty()) {
-                                    AsyncImage(
-                                        model = firstCover,
-                                        contentDescription = col.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                        onSuccess = { hasFirstCover = true },
-                                        onError = { hasFirstCover = false }
-                                    )
-                                }
-
-                                if (!hasFirstCover) {
-                                    Icon(
-                                        imageVector = Icons.Default.MusicNote,
-                                        contentDescription = null,
-                                        tint = Color(0xFF71717A),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .tactileClickable(pressedScale = 0.96f) { selectedCollection = col }
+                                        .clip(cardShape)
+                                        .background(colors.surfaceCard)
+                                        .border(1.dp, accent.copy(alpha = 0.28f), cardShape)
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(
-                                        text = col.name,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFEDEDED),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (col.isLiked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(bgTint),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Default.PushPin,
-                                            contentDescription = "Pinned",
-                                            tint = Color(0xFF22D3EE),
-                                            modifier = Modifier.size(13.dp)
+                                            imageVector = if (col.isLiked) Icons.Default.Favorite else Icons.Default.Download,
+                                            contentDescription = col.name,
+                                            tint = accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    Column {
+                                        Text(
+                                            text = col.name,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = strings.tracksCount(colTracks.size),
+                                            fontSize = 11.sp,
+                                            color = colors.textSecondary
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(2.dp))
+                            }
+                        }
+                    }
+
+                    // Custom Playlists Section Title
+                    item(key = "custom_playlists_label") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = strings.playlists,
+                                fontFamily = UbuntuFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            if (customCollections.isNotEmpty()) {
                                 Text(
-                                    text = "${colTracks.size} tracks",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFFA1A1A6)
+                                    text = strings.holdToManage,
+                                    fontSize = 11.sp,
+                                    color = colors.textMuted
                                 )
                             }
                         }
+                    }
 
-                        // Right action buttons
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            // Solid white play button
-                            Box(
+                    if (customCollections.isEmpty()) {
+                        item(key = "empty_custom_playlists") {
+                            Column(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEDEDED))
-                                    .clickable {
-                                        if (colTracks.isNotEmpty()) {
-                                            onPlayTrack(colTracks.first())
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(colors.surfaceCard)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 24.dp, vertical = 36.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Text(
+                                    text = strings.noPlaylistsYet,
+                                    fontFamily = UbuntuFontFamily,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = strings.noPlaylistsSubtitle,
+                                    fontSize = 13.sp,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .tactileClickable(pressedScale = 0.96f) { showCreateDialog = true }
+                                        .clip(CircleShape)
+                                        .background(colors.accentPrimary)
+                                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = strings.createPlaylist,
+                                        tint = colors.onAccentPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = strings.createPlaylist,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onAccentPrimary
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Custom Playlist Cards with Long-Press Dropdown
+                        items(customCollections, key = { it.id }) { col ->
+                        val colTracks = getTracksForCollection(col)
+                        val firstCover = colTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl
+                        val cardShape = RoundedCornerShape(16.dp)
+                        val isMenuOpen = dropdownTargetCol?.id == col.id
+
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(72.dp)
+                                    .clip(cardShape)
+                                    .background(if (isMenuOpen) colors.surfaceSubtle else colors.surfaceCard)
+                                    .border(
+                                        1.dp,
+                                        if (isMenuOpen) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
+                                        cardShape
+                                    )
+                                    .combinedClickable(
+                                        onClick = { selectedCollection = col },
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dropdownTargetCol = col
+                                        }
+                                    )
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(colors.surfaceSubtle, colors.accentPrimary.copy(alpha = 0.18f))
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!firstCover.isNullOrEmpty()) {
+                                            AsyncImage(
+                                                model = firstCover,
+                                                contentDescription = col.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Default.MusicNote,
+                                                contentDescription = null,
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = col.name,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = strings.tracksCount(colTracks.size),
+                                            fontSize = 12.sp,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = "Play collection",
-                                    tint = Color(0xFF07080B),
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = strings.openDesc,
+                                    tint = colors.textMuted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
 
-                            IconButton(
-                                onClick = { selectedCollection = col },
-                                modifier = Modifier.size(30.dp)
+                            // Styled Dropdown Menu (ui-ux-pro-max + unslop)
+                            DropdownMenu(
+                                expanded = isMenuOpen,
+                                onDismissRequest = { dropdownTargetCol = null },
+                                containerColor = colors.surfaceCard,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, colors.borderMedium),
+                                shadowElevation = 16.dp
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "More",
-                                    tint = Color(0xFF71717A),
-                                    modifier = Modifier.size(18.dp)
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = strings.rename,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        dropdownTargetCol = null
+                                        renameInput = col.name
+                                        renameTargetCol = col
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Share,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = strings.share,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        dropdownTargetCol = null
+                                        showSharePopup = true
+                                    }
+                                )
+                                HorizontalDivider(
+                                    color = colors.borderSubtle,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = Color(0xFFEF4444),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = strings.delete,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFFEF4444)
+                                        )
+                                    },
+                                    onClick = {
+                                        dropdownTargetCol = null
+                                        deleteTargetCol = col
+                                    }
                                 )
                             }
                         }
                     }
+                    }
                 }
-            }
-        } else {
-            // ── Collection Tracks Detail View ──
-            val colTracks = getTracksForCollection(activeCol)
-
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 130.dp, bottom = 175.dp, start = 16.dp, end = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Header with Back button & Play All
-                item(key = "detail_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+            } else {
+                // ── Collection Detail View ──
+                val colTracks = getTracksForCollection(activeCol)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 128.dp, bottom = 184.dp, start = 16.dp, end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "detail_header") {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.clickable { selectedCollection = null }
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = Color(0xFFEDEDED),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Text(
-                                text = activeCol.name,
-                                fontFamily = AudexFontFamily,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFEDEDED)
-                            )
-                        }
+                                IconButton(
+                                    onClick = { selectedCollection = null },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceCard)
+                                        .border(1.dp, colors.borderMedium, CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = strings.back,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
 
-                        if (colTracks.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF22D3EE).copy(alpha = 0.2f))
-                                    .border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.4f), CircleShape)
-                                    .clickable { onPlayTrack(colTracks.first()) }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
+                                Column {
+                                    Text(
+                                        text = activeCol.name,
+                                        fontFamily = UbuntuFontFamily,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${colTracks.size} tracks",
+                                        fontSize = 12.sp,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+
+                            if (colTracks.isNotEmpty()) {
                                 Row(
+                                    modifier = Modifier
+                                        .tactileClickable(pressedScale = 0.94f) { onPlayTrack(colTracks.first()) }
+                                        .clip(CircleShape)
+                                        .background(colors.accentPrimary)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = "Play all",
-                                        tint = Color(0xFF22D3EE),
+                                        contentDescription = strings.playAll,
+                                        tint = colors.onAccentPrimary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Play all",
+                                        text = strings.play,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF22D3EE)
+                                        color = colors.onAccentPrimary
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                // Fully Virtualized Tracks in collection
-                if (colTracks.isNotEmpty()) {
-                    items(
-                        items = colTracks,
-                        key = { it.id }
-                    ) { track ->
-                        MusicRow(
-                            track = track,
-                            isPlaying = isPlaying,
-                            isCurrent = currentTrack?.id == track.id,
-                            onPlay = onPlayTrack,
-                            onToggleLike = { onAddToPlaylist?.invoke(it) ?: onToggleLike(it) },
-                            onToggleDownload = onToggleDownload,
-                            onMoreClick = onAddToPlaylist
-                        )
+                    if (colTracks.isEmpty()) {
+                        item(key = "empty_col") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(colors.surfaceCard)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(20.dp))
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = strings.collectionEmpty,
+                                    fontSize = 13.sp,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+                    } else {
+                        items(colTracks, key = { it.id }) { track ->
+                            MusicRow(
+                                track = track,
+                                isPlaying = isPlaying,
+                                isCurrent = currentTrack?.id == track.id,
+                                onPlay = onPlayTrack,
+                                onToggleLike = { onAddToPlaylist?.invoke(it) ?: onToggleLike(it) },
+                                onToggleDownload = onToggleDownload,
+                                onMoreClick = onAddToPlaylist
+                            )
+                        }
                     }
-                } else {
-                    item(key = "empty_col") {
-                        val containerShape = RoundedCornerShape(24.dp)
-                        Column(
+                }
+            }
+        }
+
+        // ── 1. Rename Playlist Popup (design-taste-frontend + unslop) ──
+        AnimatedVisibility(
+            visible = renameTargetCol != null,
+            enter = fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+            exit = fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST))
+        ) {
+            val target = renameTargetCol
+            if (target != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = if (colors.isDark) 0.68f else 0.40f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { renameTargetCol = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val modalShape = RoundedCornerShape(24.dp)
+                    Column(
+                        modifier = Modifier
+                            .animateEnterExit(
+                                enter = scaleIn(
+                                    initialScale = 0.94f,
+                                    transformOrigin = TransformOrigin.Center,
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+                                ),
+                                exit = scaleOut(
+                                    targetScale = 0.96f,
+                                    transformOrigin = TransformOrigin.Center,
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                                )
+                            )
+                            .width(320.dp)
+                            .shadow(24.dp, modalShape)
+                            .clip(modalShape)
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.borderMedium, modalShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = strings.renamePlaylistTitle,
+                                fontFamily = UbuntuFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            IconButton(
+                                onClick = { renameTargetCol = null },
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceSubtle)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = strings.close,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(containerShape)
-                                .background(Color(0xFF14161F))
-                                .border(1.dp, Color.White.copy(alpha = 0.06f), containerShape)
-                                .padding(vertical = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.surfaceSubtle)
+                                .border(1.dp, colors.accentPrimary.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            if (renameInput.isEmpty()) {
+                                Text(strings.playlistNameHint, fontSize = 14.sp, color = colors.textMuted)
+                            }
+                            BasicTextField(
+                                value = renameInput,
+                                onValueChange = { renameInput = it },
+                                textStyle = TextStyle(
+                                    fontFamily = UbuntuFontFamily,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(colors.accentPrimary),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .tactileClickable(pressedScale = 0.96f) { renameTargetCol = null }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceSubtle)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(strings.cancel, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.textSecondary)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .tactileClickable(pressedScale = 0.96f) {
+                                        val trimmed = renameInput.trim()
+                                        if (trimmed.isNotEmpty() && trimmed != target.name) {
+                                            onRenamePlaylist?.invoke(target.name, trimmed)
+                                        }
+                                        renameTargetCol = null
+                                    }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.accentPrimary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(strings.save, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onAccentPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── 2. Share Playlist Popup (Under Construction) ──
+        AnimatedVisibility(
+            visible = showSharePopup,
+            enter = fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+            exit = fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.68f else 0.40f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showSharePopup = false },
+                contentAlignment = Alignment.Center
+            ) {
+                val modalShape = RoundedCornerShape(24.dp)
+                Column(
+                    modifier = Modifier
+                        .animateEnterExit(
+                            enter = scaleIn(
+                                initialScale = 0.94f,
+                                transformOrigin = TransformOrigin.Center,
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+                            ),
+                            exit = scaleOut(
+                                targetScale = 0.96f,
+                                transformOrigin = TransformOrigin.Center,
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                            )
+                        )
+                        .width(300.dp)
+                        .shadow(24.dp, modalShape)
+                        .clip(modalShape)
+                        .background(colors.surfaceCard)
+                        .border(1.dp, colors.borderMedium, modalShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(AccentGold.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Construction,
+                            contentDescription = "Under construction",
+                            tint = AccentGold,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = strings.sharePlaylistTitle,
+                        fontFamily = UbuntuFontFamily,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = strings.featureUnderConstruction,
+                        fontSize = 13.sp,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .tactileClickable(pressedScale = 0.97f) { showSharePopup = false }
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(strings.gotIt, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                    }
+                }
+            }
+        }
+
+        // ── 3. Delete Playlist Confirmation Popup ──
+        AnimatedVisibility(
+            visible = deleteTargetCol != null,
+            enter = fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+            exit = fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST))
+        ) {
+            val target = deleteTargetCol
+            if (target != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = if (colors.isDark) 0.68f else 0.40f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { deleteTargetCol = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val modalShape = RoundedCornerShape(24.dp)
+                    Column(
+                        modifier = Modifier
+                            .animateEnterExit(
+                                enter = scaleIn(
+                                    initialScale = 0.94f,
+                                    transformOrigin = TransformOrigin.Center,
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+                                ),
+                                exit = scaleOut(
+                                    targetScale = 0.96f,
+                                    transformOrigin = TransformOrigin.Center,
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                                )
+                            )
+                            .width(310.dp)
+                            .shadow(24.dp, modalShape)
+                            .clip(modalShape)
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.borderMedium, modalShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFEF4444).copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = Color(0xFF71717A).copy(alpha = 0.4f),
-                                modifier = Modifier.size(36.dp)
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = strings.delete,
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(24.dp)
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "This playlist is empty",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFA1A1A6)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "You can add songs to this playlist while listening.",
-                                fontSize = 12.sp,
-                                color = Color(0xFF71717A)
-                            )
+                        }
+                        Text(
+                            text = strings.deletePlaylistQuestion(target.name),
+                            fontFamily = UbuntuFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = strings.deletePlaylistWarning,
+                            fontSize = 13.sp,
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .tactileClickable(pressedScale = 0.96f) { deleteTargetCol = null }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceSubtle)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(strings.cancel, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.textSecondary)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .tactileClickable(pressedScale = 0.96f) {
+                                        onDeletePlaylist?.invoke(target.name)
+                                        deleteTargetCol = null
+                                    }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFEF4444)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(strings.delete, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            }
                         }
                     }
                 }
@@ -489,58 +1063,47 @@ fun LibraryScreen(
         }
     }
 
-    // ── Create New Playlist Dialog ──
     if (showCreateDialog) {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
+            containerColor = colors.surfaceCard,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
             title = {
                 Text(
-                    text = "New Playlist",
-                    fontFamily = AudexFontFamily,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFEDEDED)
+                    text = strings.newPlaylistTitle,
+                    fontFamily = UbuntuFontFamily,
+                    fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Column {
-                    Text(
-                        text = "Enter a name for the new playlist folder:",
-                        fontSize = 12.sp,
-                        color = Color(0xFFA1A1A6)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = newPlaylistName,
-                        onValueChange = { newPlaylistName = it },
-                        placeholder = { Text("Playlist name...", color = Color(0xFF71717A)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    placeholder = { Text(strings.playlistNameHint) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val trimmed = newPlaylistName.trim()
                         if (trimmed.isNotEmpty()) {
-                            collections.add(LibraryCollection(trimmed.lowercase(), trimmed))
                             onCreatePlaylist?.invoke(trimmed)
                             newPlaylistName = ""
                             showCreateDialog = false
                         }
                     }
                 ) {
-                    Text("Create", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
+                    Text(strings.create, color = colors.accentPrimary, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel", color = Color(0xFFA1A1A6))
+                    Text(strings.cancel, color = colors.textSecondary)
                 }
-            },
-            containerColor = Color(0xFF1C1E28),
-            shape = RoundedCornerShape(24.dp)
+            }
         )
     }
 }

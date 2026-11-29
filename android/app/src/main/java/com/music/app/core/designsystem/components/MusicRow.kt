@@ -1,5 +1,6 @@
 package com.music.app.core.designsystem.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentMint
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
+import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
+
+private val MusicRowShape = RoundedCornerShape(16.dp)
+private val MusicCoverShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun MusicRow(
@@ -67,47 +75,47 @@ fun MusicRow(
     onMoreClick: ((Track) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalSepotifyColors.current
+    val strings = LocalAppStrings.current
     val activePlaying = isCurrent && isPlaying
+    val rowShape = MusicRowShape
+    val coverGradient = remember(track.id) { Brush.linearGradient(track.gradientColors) }
 
-    val rowShape = RoundedCornerShape(16.dp)
-    val rowBackground = if (isCurrent) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        Color(0xFF14161F).copy(alpha = 0.85f)
-    }
-    val rowBorder = if (isCurrent) {
-        Modifier.border(1.dp, Color(0xFF22D3EE).copy(alpha = 0.35f), rowShape)
-    } else {
-        Modifier.border(1.dp, Color.White.copy(alpha = 0.06f), rowShape)
-    }
+    val rowBackground by animateColorAsState(
+        targetValue = if (isCurrent) colors.surfaceSubtle else colors.surfaceCard.copy(alpha = if (colors.isDark) 0.9f else 0.96f),
+        animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+        label = "row_bg"
+    )
+    val rowBorderColor by animateColorAsState(
+        targetValue = if (isCurrent) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
+        animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+        label = "row_border"
+    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(66.dp)
+            .tactileClickable(pressedScale = 0.98f) { onPlay(track) }
             .clip(rowShape)
             .background(rowBackground)
-            .then(rowBorder)
-            .clickable { onPlay(track) }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .border(1.dp, rowBorderColor, rowShape)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left side: Artwork & metadata
+        // Left: Artwork & Metadata
         Row(
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Squircle Artwork Container (44 x 44 dp)
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        brush = Brush.linearGradient(track.gradientColors)
-                    ),
+                    .size(46.dp)
+                    .clip(MusicCoverShape)
+                    .background(brush = coverGradient),
                 contentAlignment = Alignment.Center
             ) {
                 var hasValidImage by remember(track.id) { mutableStateOf(false) }
@@ -127,17 +135,16 @@ fun MusicRow(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.9f),
+                        tint = Color.White.copy(alpha = 0.88f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
-                // Playing indicator / Pause icon over artwork
                 if (activePlaying) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.5f)),
+                            .background(Color.Black.copy(alpha = 0.55f)),
                         contentAlignment = Alignment.Center
                     ) {
                         AnimatedEqualizerBars()
@@ -146,12 +153,12 @@ fun MusicRow(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.5f)),
+                            .background(Color.Black.copy(alpha = 0.55f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Pause,
-                            contentDescription = "Paused",
+                            contentDescription = strings.pausedDesc,
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
@@ -161,7 +168,6 @@ fun MusicRow(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Title & Artist & National Net Badge
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -173,8 +179,8 @@ fun MusicRow(
                     Text(
                         text = track.title,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isCurrent) Color(0xFF00E5FF) else Color(0xFFEDEDED),
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isCurrent) colors.accentPrimary else colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -184,15 +190,15 @@ fun MusicRow(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF064E3B).copy(alpha = 0.8f))
-                                .border(0.5.dp, Color(0xFF10B981).copy(alpha = 0.4f), CircleShape)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .background(AccentMint.copy(alpha = 0.16f))
+                                .border(0.5.dp, AccentMint.copy(alpha = 0.45f), CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "National Net",
+                                text = strings.irBadge,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF34D399)
+                                color = colors.accentMintText
                             )
                         }
                     }
@@ -203,23 +209,23 @@ fun MusicRow(
                 Text(
                     text = track.artist,
                     fontSize = 12.sp,
-                    color = Color(0xFFA1A1A6),
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // Right side: Duration, Like, Download, More
+        // Right: Duration + Actions
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = track.durationFormatted,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
-                color = Color(0xFF71717A),
+                color = colors.textMuted,
                 modifier = Modifier.padding(end = 4.dp)
             )
 
@@ -230,33 +236,25 @@ fun MusicRow(
                 ) {
                     Icon(
                         imageVector = if (track.isLiked) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (track.isLiked) Color(0xFFFB7185) else Color(0xFF71717A),
+                        contentDescription = strings.likeDesc,
+                        tint = if (track.isLiked) colors.accentPrimary else colors.textMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            if (onToggleDownload != null) {
+            val isDeviceTrack = track.id.startsWith("device-") || track.url.startsWith("content://")
+            if (onToggleDownload != null && !isDeviceTrack) {
                 IconButton(
                     onClick = { onToggleDownload(track) },
                     modifier = Modifier.size(32.dp)
                 ) {
-                    if (track.isDownloaded) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Downloaded",
-                            tint = Color(0xFF34D399),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Download,
-                            contentDescription = "Download",
-                            tint = Color(0xFF71717A),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (track.isDownloaded) Icons.Default.Check else Icons.Outlined.Download,
+                        contentDescription = if (track.isDownloaded) strings.downloadedDesc else strings.downloadDesc,
+                        tint = if (track.isDownloaded) colors.accentMintText else colors.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
@@ -267,8 +265,8 @@ fun MusicRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More",
-                        tint = Color(0xFF71717A),
+                        contentDescription = strings.more,
+                        tint = colors.textMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -279,7 +277,7 @@ fun MusicRow(
 
 /**
  * High-performance Canvas Equalizer Bars.
- * Runs strictly in Compose draw phase - ZERO re-measurement, ZERO re-layout, 120 FPS smooth.
+ * Runs strictly in Compose draw phase - ZERO re-measurement, ZERO re-layout.
  */
 @Composable
 fun AnimatedEqualizerBars(modifier: Modifier = Modifier) {
@@ -315,16 +313,17 @@ fun AnimatedEqualizerBars(modifier: Modifier = Modifier) {
         label = "eq_bar3"
     )
 
+    val eqColor = LocalSepotifyColors.current.accentPrimary
+
     Canvas(
         modifier = modifier.size(width = 15.dp, height = 14.dp)
     ) {
         val barW = 2.5.dp.toPx()
         val corner = CornerRadius(barW / 2f, barW / 2f)
         val maxH = size.height
-        val color = Color(0xFF22D3EE)
+        val color = eqColor
         val spacing = 2.dp.toPx()
 
-        // Bar 1
         val h1Px = maxH * h1
         drawRoundRect(
             color = color,
@@ -333,7 +332,6 @@ fun AnimatedEqualizerBars(modifier: Modifier = Modifier) {
             cornerRadius = corner
         )
 
-        // Bar 2
         val h2Px = maxH * h2
         drawRoundRect(
             color = color,
@@ -342,7 +340,6 @@ fun AnimatedEqualizerBars(modifier: Modifier = Modifier) {
             cornerRadius = corner
         )
 
-        // Bar 3
         val h3Px = maxH * h3
         drawRoundRect(
             color = color,

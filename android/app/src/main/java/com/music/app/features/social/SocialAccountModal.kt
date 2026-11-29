@@ -1,18 +1,29 @@
 package com.music.app.features.social
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +36,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Settings
@@ -43,19 +53,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.music.app.core.designsystem.theme.AudexFontFamily
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentGold
+import com.music.app.core.designsystem.theme.AccentMint
+import com.music.app.core.designsystem.theme.LocalSepotifyColors
+import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.UbuntuFontFamily
+import com.music.app.core.designsystem.theme.tactileClickable
 
-enum class SocialTab {
-    PROFILE,
-    GROUP,
-    MOBILE
+enum class SocialTab(val label: String) {
+    PROFILE("Profile"),
+    GROUP("Session"),
+    MOBILE("Device")
 }
 
 @Composable
@@ -67,467 +85,377 @@ fun SocialAccountModal(
     downloadedCount: Int,
     modifier: Modifier = Modifier
 ) {
-    if (!isOpen) return
-
+    val colors = LocalSepotifyColors.current
+    val strings = LocalAppStrings.current
     var activeTab by remember { mutableStateOf(SocialTab.PROFILE) }
     var copiedCode by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
 
-    Box(
+    AnimatedVisibility(
+        visible = isOpen,
+        enter = fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
+        exit = fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)),
         modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClose() },
-        contentAlignment = Alignment.Center
     ) {
-        val cardShape = RoundedCornerShape(36.dp)
-
-        Column(
+        Box(
             modifier = Modifier
-                .width(340.dp)
-                .shadow(elevation = 32.dp, shape = cardShape)
-                .clip(cardShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF222432).copy(alpha = 0.95f),
-                            Color(0xFF10121A).copy(alpha = 0.98f)
-                        )
-                    )
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.22f), cardShape)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.68f else 0.40f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { /* intercept clicks inside */ }
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                ) { onClose() },
+            contentAlignment = Alignment.Center
         ) {
-            // Header buttons: Settings (left) & Close (right)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(
-                    onClick = {
-                        onClose()
-                        onOpenSettings()
-                    },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.1f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+            val cardShape = RoundedCornerShape(30.dp)
 
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.1f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // iOS Segmented Tab Switcher
-            val tabShape = RoundedCornerShape(20.dp)
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-                    .clip(tabShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), tabShape)
-                    .padding(3.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .animateEnterExit(
+                        enter = scaleIn(
+                            initialScale = 0.94f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
+                        ),
+                        exit = scaleOut(
+                            targetScale = 0.96f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                        )
+                    )
+                    .width(340.dp)
+                    .shadow(elevation = 28.dp, shape = cardShape)
+                    .clip(cardShape)
+                    .background(colors.surfaceCard)
+                    .border(1.dp, colors.borderMedium, cardShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* consume click */ }
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Tab 1: Profile
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (activeTab == SocialTab.PROFILE) Color.White.copy(alpha = 0.2f) else Color.Transparent
-                        )
-                        .clickable { activeTab = SocialTab.PROFILE }
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
+                // Header buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    IconButton(
+                        onClick = {
+                            onClose()
+                            onOpenSettings()
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.borderSubtle, CircleShape)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "Account",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Settings",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                }
 
-                // Tab 2: Group
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (activeTab == SocialTab.GROUP) Color.White.copy(alpha = 0.2f) else Color.Transparent
-                        )
-                        .clickable { activeTab = SocialTab.GROUP }
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    // Segmented Tabs ("Tabs sliding" from transitions.dev: 250ms cubic-bezier(0.22, 1, 0.36, 1))
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .width(126.dp)
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.borderSubtle, CircleShape)
+                            .padding(3.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Group,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp)
+                        val tabWidth = maxWidth / SocialTab.entries.size
+                        val selectedIndex = SocialTab.entries.indexOf(activeTab).coerceAtLeast(0)
+                        val pillOffset by animateDpAsState(
+                            targetValue = tabWidth * selectedIndex,
+                            animationSpec = SepotifyMotion.tabsSlideTween(),
+                            label = "social_tabs_sliding_offset"
                         )
-                        Text(
-                            text = "Friends",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                    }
-                }
 
-                // Tab 3: Mobile
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (activeTab == SocialTab.MOBILE) Color.White.copy(alpha = 0.2f) else Color.Transparent
+                        Box(
+                            modifier = Modifier
+                                .offset(x = pillOffset)
+                                .width(tabWidth)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(colors.accentPrimary)
                         )
-                        .clickable { activeTab = SocialTab.MOBILE }
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Smartphone,
-                            contentDescription = null,
-                            tint = Color(0xFF38BDF8),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "Device",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Tab Content
-            AnimatedContent(
-                targetState = activeTab,
-                label = "social_tab_content"
-            ) { tab ->
-                when (tab) {
-                    SocialTab.PROFILE -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Avatar
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MusicNote,
-                                    contentDescription = "Avatar",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
+                            SocialTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                val iconTint by animateColorAsState(
+                                    targetValue = if (selected) colors.onAccentPrimary else colors.textSecondary,
+                                    animationSpec = SepotifyMotion.tabsSlideTween(),
+                                    label = "social_tab_icon_tint"
                                 )
-                            }
+                                val icon = when (tab) {
+                                    SocialTab.PROFILE -> Icons.Default.Person
+                                    SocialTab.GROUP -> Icons.Default.Group
+                                    SocialTab.MOBILE -> Icons.Default.Smartphone
+                                }
 
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = "Account Profile",
-                                fontFamily = AudexFontFamily,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "dadashtf@gmail.com",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.7f)
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            // Stats container
-                            val statsShape = RoundedCornerShape(22.dp)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(statsShape)
-                                    .background(Color.White.copy(alpha = 0.06f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f), statsShape)
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { activeTab = tab },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Wifi,
-                                            contentDescription = null,
-                                            tint = Color(0xFF34D399),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = "Audio Engine",
-                                            fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.7f)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = tab.label,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.borderSubtle, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        fadeIn(SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)) togetherWith
+                            fadeOut(SepotifyMotion.uiTween(SepotifyMotion.DURATION_PRESS))
+                    },
+                    label = "social_tab_content"
+                ) { tab ->
+                    when (tab) {
+                        SocialTab.PROFILE -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accentPrimary.copy(alpha = 0.16f))
+                                        .border(1.5.dp, colors.accentPrimary.copy(alpha = 0.45f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = "User",
+                                        tint = colors.accentPrimary,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = "Media3 ExoPlayer",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF34D399)
+                                        text = strings.sepotifyListener,
+                                        fontFamily = UbuntuFontFamily,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = strings.localAndStreamingProfile,
+                                        fontSize = 12.sp,
+                                        color = colors.textSecondary
                                     )
                                 }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(colors.surfaceSubtle)
+                                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                                            .padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Favorite,
-                                            contentDescription = null,
-                                            tint = Color(0xFFFB7185),
-                                            modifier = Modifier.size(15.dp)
+                                            contentDescription = strings.liked,
+                                            tint = colors.accentPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "$likedCount",
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary
                                         )
                                         Text(
-                                            text = "Liked Tracks",
-                                            fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.7f)
+                                            text = strings.liked,
+                                            fontSize = 11.sp,
+                                            color = colors.textSecondary
                                         )
                                     }
-                                    Text(
-                                        text = "$likedCount tracks",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(colors.surfaceSubtle)
+                                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                                            .padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Download,
-                                            contentDescription = null,
-                                            tint = Color(0xFF38BDF8),
-                                            modifier = Modifier.size(15.dp)
+                                            contentDescription = strings.downloadedDesc,
+                                            tint = colors.accentMintText,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "$downloadedCount",
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary
                                         )
                                         Text(
-                                            text = "Offline Downloads",
-                                            fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.7f)
+                                            text = strings.offlineLabel,
+                                            fontSize = 11.sp,
+                                            color = colors.textSecondary
                                         )
                                     }
-                                    Text(
-                                        text = "$downloadedCount saved",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
                                 }
                             }
                         }
-                    }
 
-                    SocialTab.GROUP -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                                contentAlignment = Alignment.Center
+                        SocialTab.GROUP -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Radio,
-                                    contentDescription = "Radio",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = "Listen with Friends",
-                                fontFamily = AudexFontFamily,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Sync and listen to music simultaneously with friends nearby.",
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center,
-                                color = Color.White.copy(alpha = 0.7f),
-                                lineHeight = 16.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            // Sync Session Code
-                            val codeShape = RoundedCornerShape(20.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(codeShape)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f), codeShape)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "Live Session Code",
-                                        fontSize = 10.sp,
-                                        color = Color.White.copy(alpha = 0.6f)
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(AccentGold.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Radio,
+                                        contentDescription = strings.listenTogether,
+                                        tint = AccentGold,
+                                        modifier = Modifier.size(26.dp)
                                     )
+                                }
+
+                                Text(
+                                    text = strings.listenTogether,
+                                    fontFamily = UbuntuFontFamily,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = strings.listenTogetherSubtitle,
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tactileClickable(pressedScale = 0.97f) {
+                                            clipboard.setText(AnnotatedString("SEPO-7429"))
+                                            copiedCode = true
+                                        }
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(colors.surfaceSubtle)
+                                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
                                     Text(
-                                        text = "SYNC-7821",
+                                        text = "SEPO-7429",
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF22D3EE)
+                                        color = AccentGold
                                     )
-                                }
-
-                                IconButton(
-                                    onClick = { copiedCode = true },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.1f))
-                                ) {
                                     Icon(
                                         imageVector = if (copiedCode) Icons.Default.Check else Icons.Default.ContentCopy,
-                                        contentDescription = "Copy code",
-                                        tint = if (copiedCode) Color(0xFF34D399) else Color.White,
-                                        modifier = Modifier.size(16.dp)
+                                        contentDescription = strings.copyDesc,
+                                        tint = if (copiedCode) colors.accentMintText else colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
                         }
-                    }
 
-                    SocialTab.MOBILE -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                                contentAlignment = Alignment.Center
+                        SocialTab.MOBILE -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Smartphone,
-                                    contentDescription = "Mobile",
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(28.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(AccentMint.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Wifi,
+                                        contentDescription = strings.device,
+                                        tint = colors.accentMintText,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+
+                                Text(
+                                    text = strings.deviceAudioEngine,
+                                    fontFamily = UbuntuFontFamily,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = strings.deviceAudioEngineSubtitle,
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = "Sepotify Native Android",
-                                fontFamily = AudexFontFamily,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "100% Native Android music player with Kotlin, Jetpack Compose and real hardware glass blur.",
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center,
-                                color = Color.White.copy(alpha = 0.7f),
-                                lineHeight = 16.sp
-                            )
                         }
                     }
                 }
