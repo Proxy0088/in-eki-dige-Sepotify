@@ -49,6 +49,7 @@ import com.music.app.core.designsystem.components.AnimatedEqualizerBars
 import com.music.app.core.designsystem.components.LiquidGlassSurface
 import com.music.app.core.designsystem.components.LiquidGlassVariant
 import com.music.app.core.designsystem.components.liquidGlassButtonEffect
+import com.music.app.core.designsystem.components.rememberLiquidGlassGlowAlpha
 import com.music.app.core.designsystem.components.rememberLiquidGlassPressState
 import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.GradientMagenta
@@ -78,12 +79,8 @@ fun WhenPlayingWidget(
     if (currentTrack == null) return
 
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val widgetScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.7f),
-        label = "whenPlayingScale"
-    )
+    val pillGlassState = rememberLiquidGlassPressState()
+    val pillGlowAlpha = rememberLiquidGlassGlowAlpha(pillGlassState.isPressed)
 
     val playInteraction = remember { MutableInteractionSource() }
     val isPlayPressed by playInteraction.collectIsPressedAsState()
@@ -112,10 +109,7 @@ fun WhenPlayingWidget(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
-                .graphicsLayer {
-                    scaleX = widgetScale
-                    scaleY = widgetScale
-                }
+                .liquidGlassButtonEffect(pillGlassState, pressSwellScale = 1.07f, maxPullDp = 4.dp)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -123,10 +117,12 @@ fun WhenPlayingWidget(
                 ),
             hazeState = hazeState,
             shape = CircleShape,
-            variant = LiquidGlassVariant.Dock,
-            blurRadius = 8.dp,
-            customBaseColor = if (LocalIsDarkTheme.current) Color(0x4C18181E) else Color(0x52FFFFFF),
-            showTopHighlight = true
+            variant = LiquidGlassVariant.Button,
+            blurRadius = 2.5.dp,
+            borderWidth = 1.dp,
+            showTopHighlight = true,
+            pressGlowAlpha = pillGlowAlpha,
+            pressGlowCenter = pillGlassState.pressOffset
         ) {
             Row(
                 modifier = Modifier

@@ -91,19 +91,19 @@ fun BottomNav(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Liquid Glass Primary Tab Capsule (Home & Library)
+        // Left: Liquid Glass Primary Tab Capsule (exact Replay button Liquid Glass optics & physics)
         LiquidGlassSurface(
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp)
-                .liquidGlassButtonEffect(dockPressState, pressSwellScale = 1.03f, maxPullDp = 4.dp),
+                .liquidGlassButtonEffect(dockPressState, pressSwellScale = 1.07f, maxPullDp = 4.dp),
             hazeState = hazeState,
             shape = CircleShape,
-            variant = LiquidGlassVariant.Dock,
-            blurRadius = 7.5.dp,
+            variant = LiquidGlassVariant.Button,
+            blurRadius = 2.5.dp,
             borderWidth = 1.dp,
             showTopHighlight = true,
-            pressGlowAlpha = dockGlowAlpha * 0.55f,
+            pressGlowAlpha = dockGlowAlpha,
             pressGlowCenter = dockPressState.pressOffset
         ) {
             Row(
@@ -269,7 +269,7 @@ fun BottomNav(
         LiquidGlassSurface(
             modifier = Modifier
                 .size(60.dp)
-                .liquidGlassButtonEffect(searchPressState, pressSwellScale = 1.08f, maxPullDp = 6.dp)
+                .liquidGlassButtonEffect(searchPressState, pressSwellScale = 1.07f, maxPullDp = 4.dp)
                 .clickable(
                     interactionSource = searchInteraction,
                     indication = null,
@@ -277,8 +277,8 @@ fun BottomNav(
                 ),
             hazeState = hazeState,
             shape = CircleShape,
-            variant = LiquidGlassVariant.Dock,
-            blurRadius = 7.5.dp,
+            variant = LiquidGlassVariant.Button,
+            blurRadius = 2.5.dp,
             borderWidth = if (isSearchActive) 1.5.dp else 1.dp,
             customBaseColor = if (isSearchActive) {
                 if (isDark) Color(0x34FA243C) else Color(0x22FA243C)
