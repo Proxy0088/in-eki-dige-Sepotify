@@ -102,6 +102,7 @@ fun BottomNav(
             variant = LiquidGlassVariant.Button,
             blurRadius = 2.5.dp,
             borderWidth = 1.dp,
+            customBaseColor = if (isDark) Color(0x660B0B0E) else null,
             showTopHighlight = true,
             pressGlowAlpha = dockGlowAlpha,
             pressGlowCenter = dockPressState.pressOffset
@@ -280,10 +281,11 @@ fun BottomNav(
             variant = LiquidGlassVariant.Button,
             blurRadius = 2.5.dp,
             borderWidth = if (isSearchActive) 1.5.dp else 1.dp,
-            customBaseColor = if (isSearchActive) {
-                if (isDark) Color(0x34FA243C) else Color(0x22FA243C)
-            } else {
-                null
+            customBaseColor = when {
+                isSearchActive && isDark -> Color(0x52FA243C)
+                isSearchActive -> Color(0x22FA243C)
+                isDark -> Color(0x660B0B0E)
+                else -> null
             },
             showTopHighlight = true,
             pressGlowAlpha = searchGlowAlpha,

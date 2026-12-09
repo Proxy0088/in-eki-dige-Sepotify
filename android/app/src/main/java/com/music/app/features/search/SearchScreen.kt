@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -90,6 +91,8 @@ import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.MoodType
 import com.music.app.core.model.Track
 import com.music.app.core.network.OnlineMusicService
+import com.music.app.features.home.AllLocalArtistsModal
+import com.music.app.features.home.ArtistSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -129,6 +132,8 @@ fun SearchScreen(
     requestedMode: SearchMode? = null,
     requestedQuery: String? = null,
     requestTrigger: Int = 0,
+    artistPlayCounts: Map<String, Int> = emptyMap(),
+    onOpenArtist: ((ArtistSummary) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalSepotifyColors.current
@@ -137,7 +142,32 @@ fun SearchScreen(
     var searchMode by remember { mutableStateOf(requestedMode ?: SearchMode.ONLINE) }
     var localSortOrder by remember { mutableStateOf(LocalSortOrder.DOWNLOAD_DATE) }
     var retryTrigger by remember { mutableIntStateOf(0) }
+    var showLocalArtistsSheet by remember { mutableStateOf(false) }
     val chipsListState = rememberLazyListState()
+
+    val localArtists = remember(tracks, artistPlayCounts) {
+        val gradients = listOf(
+            listOf(GradientCoral, GradientMagenta),
+            listOf(GradientCrimson, GradientAubergine),
+            listOf(GradientPink, GradientRose)
+        )
+        tracks.groupBy { it.artist.trim().ifEmpty { "Unknown Artist" } }
+            .entries
+            .mapIndexed { idx, (artist, artistTracks) ->
+                ArtistSummary(
+                    name = artist,
+                    coverUrl = artistTracks.firstNotNullOfOrNull { it.coverUrl },
+                    gradientColors = gradients[idx % gradients.size],
+                    tracks = artistTracks,
+                    playCount = artistPlayCounts[artist] ?: 0
+                )
+            }
+            .sortedWith(
+                compareByDescending<ArtistSummary> { it.playCount }
+                    .thenByDescending { it.tracks.size }
+                    .thenBy { it.name.lowercase() }
+            )
+    }
 
     LaunchedEffect(requestedMode, requestedQuery, requestTrigger) {
         if (requestedMode != null) {
@@ -263,8 +293,9 @@ fun SearchScreen(
     }
 
     val searchTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 78.dp
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = searchTopInset, bottom = 182.dp, start = 20.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -381,7 +412,7 @@ fun SearchScreen(
                     onSelect = { searchMode = it }
                 )
 
-                // Device Audio Sort Toggle (Download Time default <-> Recently Played)
+                // Device Audio Sort Toggle (Download Time default <-> Recently Played) + Local Artists trigger
                 if (searchMode == SearchMode.LOCAL) {
                     Row(
                         modifier = Modifier
@@ -390,12 +421,46 @@ fun SearchScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = strings.filesCount(displayTracks.size),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = colors.textSecondary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.filesCount(displayTracks.size),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = colors.textSecondary
+                            )
+
+                            if (localArtists.isNotEmpty() && onOpenArtist != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .tactileClickable(pressedScale = 0.95f) {
+                                            showLocalArtistsSheet = true
+                                        }
+                                        .clip(CircleShape)
+                                        .background(colors.accentPrimary.copy(alpha = 0.14f))
+                                        .border(1.dp, colors.accentPrimary.copy(alpha = 0.3f), CircleShape)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = strings.localArtistsButton,
+                                        tint = colors.accentPrimary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${strings.localArtistsButton} (${localArtists.size})",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.accentPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
 
                         Row(
                             modifier = Modifier
@@ -807,5 +872,16 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    AllLocalArtistsModal(
+        isOpen = showLocalArtistsSheet,
+        artists = localArtists,
+        onDismiss = { showLocalArtistsSheet = false },
+        onSelectArtist = { artist ->
+            showLocalArtistsSheet = false
+            onOpenArtist?.invoke(artist)
+        }
+    )
     }
 }

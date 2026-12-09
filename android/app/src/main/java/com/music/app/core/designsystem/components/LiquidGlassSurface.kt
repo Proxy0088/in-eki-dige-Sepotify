@@ -197,9 +197,9 @@ fun LiquidGlassSurface(
             if (isApi31Plus) Color(0xB8FFFFFF) else Color(0xF8FFFFFF)
         }
         LiquidGlassVariant.ClearGlass -> if (isDark) {
-            Color.White.copy(alpha = 0.08f)
+            Color.White.copy(alpha = 0.03f)
         } else {
-            Color.White.copy(alpha = 0.20f)
+            Color.White.copy(alpha = 0.06f)
         }
     }
 
@@ -233,7 +233,11 @@ fun LiquidGlassSurface(
         Modifier
     }
 
-    val effectiveBlur = if (isClearOpticVariant) minOf(blurRadius, 9.dp) else blurRadius
+    val effectiveBlur = when (variant) {
+        LiquidGlassVariant.ClearGlass -> minOf(blurRadius, 1.5.dp)
+        LiquidGlassVariant.Card -> blurRadius
+        else -> minOf(blurRadius, 9.dp)
+    }
 
     val hazeModifier = if (hazeState != null && isApi31Plus) {
         Modifier.hazeChild(

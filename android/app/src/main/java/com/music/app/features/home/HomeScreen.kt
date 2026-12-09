@@ -1,6 +1,8 @@
 package com.music.app.features.home
 
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,11 +40,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
@@ -66,6 +70,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,14 +83,23 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.palette.graphics.Palette
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.music.app.core.designsystem.components.GlassDropdownMenu
+import com.music.app.core.designsystem.components.GlassMenuItem
 import com.music.app.core.designsystem.components.MusicRow
 import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AccentAppleRed
@@ -111,7 +125,8 @@ data class ArtistSummary(
     val name: String,
     val coverUrl: String?,
     val gradientColors: List<Color>,
-    val tracks: List<Track>
+    val tracks: List<Track>,
+    val playCount: Int = 0
 )
 
 @Composable
@@ -129,6 +144,7 @@ fun HomeScreen(
     onOpenArtist: ((ArtistSummary) -> Unit)? = null,
     playlistsMap: Map<String, List<Track>> = emptyMap(),
     userLibraries: Set<String> = emptySet(),
+    artistPlayCounts: Map<String, Int> = emptyMap(),
     onToggleLike: (Track) -> Unit,
     onToggleDownload: (Track) -> Unit,
     onAddToPlaylist: ((Track) -> Unit)? = null,
@@ -140,6 +156,7 @@ fun HomeScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var pinnedPlaylistName by remember { mutableStateOf<String?>(null) }
     var showPinModal by remember { mutableStateOf(false) }
+    var showAllLocalArtists by remember { mutableStateOf(false) }
     var selectedArtistPopup by remember { mutableStateOf<ArtistSummary?>(null) }
     var quickPickSeed by remember { mutableIntStateOf(0) }
 
@@ -159,23 +176,54 @@ fun HomeScreen(
         tracks.count { it.id.startsWith("device-") || it.url.startsWith("content://") }
     }
 
-    val topArtists = remember(recentTracks, tracks) {
+    val topArtists = remember(recentTracks, tracks, artistPlayCounts) {
         val combined = (recentTracks + tracks).distinctBy { it.id }
         combined
             .filter { it.artist.isNotBlank() && !it.artist.equals("Local Device", ignoreCase = true) }
-            .groupBy { it.artist }
+            .groupBy { it.artist.trim() }
             .entries
-            .sortedByDescending { it.value.size }
-            .take(8)
             .map { (artist, artistTracks) ->
+                val plays = artistPlayCounts[artist.lowercase()] ?: 0
                 val sample = artistTracks.first()
                 ArtistSummary(
                     name = artist,
                     coverUrl = artistTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl,
                     gradientColors = sample.gradientColors,
-                    tracks = artistTracks
+                    tracks = artistTracks,
+                    playCount = plays
                 )
             }
+            .sortedWith(
+                compareByDescending<ArtistSummary> { it.playCount }
+                    .thenByDescending { it.tracks.size }
+            )
+            .take(10)
+    }
+
+    val allLocalArtists = remember(tracks, artistPlayCounts) {
+        tracks
+            .filter {
+                (it.id.startsWith("device-") || it.url.startsWith("content://") || it.isDownloaded) &&
+                    it.artist.isNotBlank() &&
+                    !it.artist.equals("Local Device", ignoreCase = true)
+            }
+            .groupBy { it.artist.trim() }
+            .entries
+            .map { (artist, artistTracks) ->
+                val plays = artistPlayCounts[artist.lowercase()] ?: 0
+                ArtistSummary(
+                    name = artist,
+                    coverUrl = artistTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl,
+                    gradientColors = artistTracks.first().gradientColors,
+                    tracks = artistTracks,
+                    playCount = plays
+                )
+            }
+            .sortedWith(
+                compareByDescending<ArtistSummary> { it.playCount }
+                    .thenByDescending { it.tracks.size }
+                    .thenBy { it.name.lowercase() }
+            )
     }
 
     val quickPicks = remember(tracks, recentTracks, quickPickSeed) {
@@ -1072,22 +1120,42 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = strings.topArtists,
-                                fontFamily = UbuntuFontFamily,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = strings.topArtists,
+                                    fontFamily = UbuntuFontFamily,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            if (allLocalArtists.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .tactileClickable(pressedScale = 0.95f) { showAllLocalArtists = true }
+                                        .clip(CircleShape)
+                                        .border(1.dp, colors.actionBlue.copy(alpha = 0.7f), CircleShape)
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "${strings.localArtistsButton} (${allLocalArtists.size})",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.actionBlue
+                                    )
+                                }
+                            }
                         }
 
                         LazyRow(
@@ -1216,16 +1284,18 @@ fun HomeScreen(
                             )
                         }
 
-                        DropdownMenu(
+                        GlassDropdownMenu(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(strings.sortRecent) },
+                            GlassMenuItem(
+                                text = strings.sortRecent,
+                                isSelected = sortMode == "recent",
                                 onClick = { sortMode = "recent"; showSortMenu = false }
                             )
-                            DropdownMenuItem(
-                                text = { Text(strings.sortLongestDuration) },
+                            GlassMenuItem(
+                                text = strings.sortLongestDuration,
+                                isSelected = sortMode == "popular",
                                 onClick = { sortMode = "popular"; showSortMenu = false }
                             )
                         }
@@ -1627,6 +1697,20 @@ fun HomeScreen(
             onToggleDownload = onToggleDownload,
             onAddToPlaylist = onAddToPlaylist
         )
+
+        AllLocalArtistsModal(
+            isOpen = showAllLocalArtists,
+            artists = allLocalArtists,
+            onDismiss = { showAllLocalArtists = false },
+            onSelectArtist = { artist ->
+                showAllLocalArtists = false
+                if (onOpenArtist != null) {
+                    onOpenArtist(artist)
+                } else {
+                    selectedArtistPopup = artist
+                }
+            }
+        )
     }
 }
 
@@ -1656,9 +1740,47 @@ fun ArtistDetailSheetModal(
         modifier = modifier
     ) {
         if (artist != null) {
+                val context = LocalContext.current
                 val totalMinutes = remember(artist) {
                     (artist.tracks.sumOf { it.duration.coerceAtLeast(180) } / 60).coerceAtLeast(1)
                 }
+
+                // Extract dominant color from artist's profile photo (`artist.coverUrl`)
+                val fallbackPrimary = artist.gradientColors.firstOrNull() ?: AccentAppleRed
+                var extractedDominant by remember(artist.name, artist.coverUrl) {
+                    mutableStateOf(fallbackPrimary)
+                }
+                LaunchedEffect(artist.name, artist.coverUrl) {
+                    extractedDominant = fallbackPrimary
+                    val url = artist.coverUrl
+                    if (!url.isNullOrEmpty()) {
+                        try {
+                            val req = ImageRequest.Builder(context)
+                                .data(url)
+                                .allowHardware(false)
+                                .size(128)
+                                .build()
+                            val res = context.imageLoader.execute(req)
+                            if (res is SuccessResult) {
+                                val bmp = (res.drawable as? BitmapDrawable)?.bitmap
+                                if (bmp != null) {
+                                    val palette = Palette.from(bmp).generate()
+                                    val rgb = palette.getVibrantColor(
+                                        palette.getDominantColor(
+                                            palette.getMutedColor(0x3B3B3F)
+                                        )
+                                    )
+                                    extractedDominant = Color(rgb)
+                                }
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+                val animatedArtistColor by animateColorAsState(
+                    targetValue = extractedDominant,
+                    animationSpec = SepotifyMotion.uiTween(380),
+                    label = "artist_bg_dominant"
+                )
 
                 Box(
                     modifier = Modifier
@@ -1666,9 +1788,14 @@ fun ArtistDetailSheetModal(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0xF53B3B3F),
-                                    Color(0xFA1E1E22),
-                                    Color(0xFF141416)
+                                    animatedArtistColor.copy(alpha = 0.94f),
+                                    Color(
+                                        red = animatedArtistColor.red * 0.42f,
+                                        green = animatedArtistColor.green * 0.42f,
+                                        blue = animatedArtistColor.blue * 0.42f,
+                                        alpha = 0.98f
+                                    ),
+                                    Color(0xFF101014)
                                 )
                             )
                         )
@@ -1981,3 +2108,236 @@ fun ArtistDetailSheetModal(
             }
         }
     }
+
+@Composable
+fun AllLocalArtistsModal(
+    isOpen: Boolean,
+    artists: List<ArtistSummary>,
+    onDismiss: () -> Unit,
+    onSelectArtist: (ArtistSummary) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalSepotifyColors.current
+    val strings = LocalAppStrings.current
+    var filterQuery by remember { mutableStateOf("") }
+
+    val filteredArtists = remember(artists, filterQuery) {
+        if (filterQuery.isBlank()) artists
+        else {
+            val q = filterQuery.trim().lowercase()
+            artists.filter { it.name.lowercase().contains(q) }
+        }
+    }
+
+    AnimatedVisibility(
+        visible = isOpen,
+        enter = slideInVertically(
+            initialOffsetY = { it / 6 },
+            animationSpec = SepotifyMotion.uiTween(260)
+        ) + fadeIn(SepotifyMotion.uiTween(220)),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 8 },
+            animationSpec = SepotifyMotion.uiTween(180)
+        ) + fadeOut(SepotifyMotion.uiTween(160)),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp, start = 20.dp, end = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "local_artists_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .tactileClickable(pressedScale = 0.90f) { onDismiss() }
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceCard)
+                                        .border(1.dp, colors.borderSubtle, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowBackIosNew,
+                                        contentDescription = strings.back,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+
+                                Column {
+                                    Text(
+                                        text = strings.allLocalArtistsTitle,
+                                        fontFamily = UbuntuFontFamily,
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary,
+                                        letterSpacing = (-0.3).sp
+                                    )
+                                    Text(
+                                        text = "${filteredArtists.size} / ${artists.size}",
+                                        fontSize = 12.sp,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+
+                        // Filter artists input
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surfaceCard)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (filterQuery.isEmpty()) {
+                                    Text(
+                                        text = strings.searchArtistsHint,
+                                        fontSize = 13.5.sp,
+                                        color = colors.textMuted
+                                    )
+                                }
+                                BasicTextField(
+                                    value = filterQuery,
+                                    onValueChange = { filterQuery = it },
+                                    textStyle = TextStyle(
+                                        fontFamily = UbuntuFontFamily,
+                                        color = colors.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    cursorBrush = SolidColor(colors.actionBlue),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (filterQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { filterQuery = "" },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = strings.clearDesc,
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                items(filteredArtists, key = { "local-art-${it.name}" }) { artist ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tactileClickable(pressedScale = 0.98f) { onSelectArtist(artist) }
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (colors.isDark) Color(0xFF1D1D1F) else Color.White)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(artist.gradientColors)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                var hasArt by remember(artist.name) { mutableStateOf(false) }
+                                if (!artist.coverUrl.isNullOrEmpty()) {
+                                    AsyncImage(
+                                        model = artist.coverUrl,
+                                        contentDescription = artist.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                        onSuccess = { hasArt = true },
+                                        onError = { hasArt = false }
+                                    )
+                                }
+                                if (!hasArt) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = artist.name,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val subtitle = if (artist.playCount > 0) {
+                                    "${strings.tracksCount(artist.tracks.size)} • ${strings.playsUnit(artist.playCount)}"
+                                } else {
+                                    strings.tracksCount(artist.tracks.size)
+                                }
+                                Text(
+                                    text = subtitle,
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.actionBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

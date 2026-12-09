@@ -42,12 +42,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -92,6 +94,9 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.music.app.core.designsystem.components.GlassDropdownMenu
+import com.music.app.core.designsystem.components.GlassMenuDivider
+import com.music.app.core.designsystem.components.GlassMenuItem
 import com.music.app.core.designsystem.components.LiquidGlassButton
 import com.music.app.core.designsystem.components.LiquidGlassSurface
 import com.music.app.core.designsystem.components.LiquidGlassVariant
@@ -406,16 +411,78 @@ fun FullScreenPlayer(
                         Spacer(modifier = Modifier.weight(1f))
                     }
 
-                    LiquidGlassButton(
-                        onClick = { onAddToPlaylist?.invoke(track) },
-                        size = 38.dp,
-                        icon = Icons.Rounded.MoreHoriz,
-                        iconSize = 20.dp,
-                        hazeState = playerHazeState,
-                        variant = LiquidGlassVariant.ClearGlass,
-                        tint = Color.White,
-                        contentDescription = strings.optionsDesc
-                    )
+                    Box {
+                        var showPlayerMenu by remember { mutableStateOf(false) }
+
+                        LiquidGlassButton(
+                            onClick = { showPlayerMenu = true },
+                            size = 38.dp,
+                            icon = Icons.Rounded.MoreHoriz,
+                            iconSize = 20.dp,
+                            hazeState = playerHazeState,
+                            variant = LiquidGlassVariant.ClearGlass,
+                            tint = Color.White,
+                            contentDescription = strings.optionsDesc
+                        )
+
+                        GlassDropdownMenu(
+                            expanded = showPlayerMenu,
+                            onDismissRequest = { showPlayerMenu = false },
+                            hazeState = playerHazeState
+                        ) {
+                            GlassMenuItem(
+                                text = strings.lyricsUpper,
+                                icon = Icons.Rounded.Lyrics,
+                                isSelected = showLyrics,
+                                onClick = {
+                                    showPlayerMenu = false
+                                    showLyrics = !showLyrics
+                                }
+                            )
+                            if (onAddToPlaylist != null) {
+                                GlassMenuItem(
+                                    text = strings.addToPlaylist,
+                                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    onClick = {
+                                        showPlayerMenu = false
+                                        onAddToPlaylist(track)
+                                    }
+                                )
+                            }
+                            GlassMenuItem(
+                                text = strings.likeDesc,
+                                icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                tint = if (isLiked) AccentAppleRed else null,
+                                onClick = {
+                                    showPlayerMenu = false
+                                    isLiked = !isLiked
+                                }
+                            )
+                            GlassMenuDivider()
+                            GlassMenuItem(
+                                text = strings.shuffle,
+                                icon = Icons.Rounded.Shuffle,
+                                isSelected = isShuffle,
+                                onClick = {
+                                    showPlayerMenu = false
+                                    onToggleShuffle()
+                                }
+                            )
+                            GlassMenuItem(
+                                text = when (repeatMode) {
+                                    RepeatModeState.ONE -> "${strings.more}: 1"
+                                    RepeatModeState.ALL -> "${strings.more}: All"
+                                    else -> "Repeat"
+                                },
+                                icon = if (repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                isSelected = repeatMode != RepeatModeState.OFF,
+                                onClick = {
+                                    showPlayerMenu = false
+                                    onToggleRepeat()
+                                }
+                            )
+                        }
+                    }
                 }
             }
 

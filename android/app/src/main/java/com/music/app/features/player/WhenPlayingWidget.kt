@@ -120,6 +120,7 @@ fun WhenPlayingWidget(
             variant = LiquidGlassVariant.Button,
             blurRadius = 2.5.dp,
             borderWidth = 1.dp,
+            customBaseColor = if (LocalIsDarkTheme.current) Color(0x660B0B0E) else null,
             showTopHighlight = true,
             pressGlowAlpha = pillGlowAlpha,
             pressGlowCenter = pillGlassState.pressOffset

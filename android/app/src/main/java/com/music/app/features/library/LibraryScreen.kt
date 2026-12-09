@@ -85,6 +85,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.music.app.core.designsystem.components.GlassDropdownMenu
+import com.music.app.core.designsystem.components.GlassMenuDivider
+import com.music.app.core.designsystem.components.GlassMenuItem
 import com.music.app.core.designsystem.components.MusicRow
 import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AccentAppleRed
@@ -308,23 +311,23 @@ fun LibraryScreen(
                                             )
                                         }
 
-                                        DropdownMenu(
+                                        GlassDropdownMenu(
                                             expanded = showSortMenu,
-                                            onDismissRequest = { showSortMenu = false },
-                                            containerColor = colors.surfaceCard,
-                                            shape = RoundedCornerShape(16.dp),
-                                            border = BorderStroke(1.dp, colors.borderMedium)
+                                            onDismissRequest = { showSortMenu = false }
                                         ) {
-                                            DropdownMenuItem(
-                                                text = { Text(strings.sortDefault, color = colors.textPrimary, fontSize = 13.sp) },
+                                            GlassMenuItem(
+                                                text = strings.sortDefault,
+                                                isSelected = sortOption == "default",
                                                 onClick = { sortOption = "default"; showSortMenu = false }
                                             )
-                                            DropdownMenuItem(
-                                                text = { Text(strings.sortNameAZ, color = colors.textPrimary, fontSize = 13.sp) },
+                                            GlassMenuItem(
+                                                text = strings.sortNameAZ,
+                                                isSelected = sortOption == "name",
                                                 onClick = { sortOption = "name"; showSortMenu = false }
                                             )
-                                            DropdownMenuItem(
-                                                text = { Text(strings.sortTrackCount, color = colors.textPrimary, fontSize = 13.sp) },
+                                            GlassMenuItem(
+                                                text = strings.sortTrackCount,
+                                                isSelected = sortOption == "count",
                                                 onClick = { sortOption = "count"; showSortMenu = false }
                                             )
                                         }
@@ -586,81 +589,32 @@ fun LibraryScreen(
                             }
 
                             // Styled Dropdown Menu (ui-ux-pro-max + unslop)
-                            DropdownMenu(
+                            GlassDropdownMenu(
                                 expanded = isMenuOpen,
-                                onDismissRequest = { dropdownTargetCol = null },
-                                containerColor = colors.surfaceCard,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, colors.borderMedium),
-                                shadowElevation = 16.dp
+                                onDismissRequest = { dropdownTargetCol = null }
                             ) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Edit,
-                                            contentDescription = null,
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = strings.rename,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = colors.textPrimary
-                                        )
-                                    },
+                                GlassMenuItem(
+                                    text = strings.rename,
+                                    icon = Icons.Outlined.Edit,
                                     onClick = {
                                         dropdownTargetCol = null
                                         renameInput = col.name
                                         renameTargetCol = col
                                     }
                                 )
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Share,
-                                            contentDescription = null,
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = strings.share,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = colors.textPrimary
-                                        )
-                                    },
+                                GlassMenuItem(
+                                    text = strings.share,
+                                    icon = Icons.Outlined.Share,
                                     onClick = {
                                         dropdownTargetCol = null
                                         showSharePopup = true
                                     }
                                 )
-                                HorizontalDivider(
-                                    color = colors.borderSubtle,
-                                    thickness = 0.5.dp,
-                                    modifier = Modifier.padding(horizontal = 12.dp)
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = Color(0xFFEF4444),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = strings.delete,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color(0xFFEF4444)
-                                        )
-                                    },
+                                GlassMenuDivider()
+                                GlassMenuItem(
+                                    text = strings.delete,
+                                    icon = Icons.Outlined.DeleteOutline,
+                                    isDestructive = true,
                                     onClick = {
                                         dropdownTargetCol = null
                                         deleteTargetCol = col

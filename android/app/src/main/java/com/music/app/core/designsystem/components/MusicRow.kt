@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
@@ -260,16 +262,63 @@ fun MusicRow(
             }
 
             if (onMoreClick != null) {
-                IconButton(
-                    onClick = { onMoreClick(track) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = strings.more,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
+                var showMoreMenu by remember(track.id) { mutableStateOf(false) }
+                Box {
+                    IconButton(
+                        onClick = { showMoreMenu = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = strings.more,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    GlassDropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false }
+                    ) {
+                        GlassMenuItem(
+                            text = if (activePlaying) strings.pause else strings.play,
+                            icon = if (activePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            onClick = {
+                                showMoreMenu = false
+                                onPlay(track)
+                            }
+                        )
+                        GlassMenuItem(
+                            text = strings.addToPlaylist,
+                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                            onClick = {
+                                showMoreMenu = false
+                                onMoreClick(track)
+                            }
+                        )
+                        if (onToggleLike != null) {
+                            GlassMenuItem(
+                                text = if (track.isLiked) strings.toastRemovedLiked else strings.likeDesc,
+                                icon = if (track.isLiked) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                                tint = if (track.isLiked) colors.accentPrimary else null,
+                                onClick = {
+                                    showMoreMenu = false
+                                    onToggleLike(track)
+                                }
+                            )
+                        }
+                        if (onToggleDownload != null && !isDeviceTrack) {
+                            GlassMenuItem(
+                                text = if (track.isDownloaded) strings.savedOffline else strings.saveOffline,
+                                icon = if (track.isDownloaded) Icons.Default.Check else Icons.Outlined.Download,
+                                tint = if (track.isDownloaded) colors.accentMintText else null,
+                                onClick = {
+                                    showMoreMenu = false
+                                    onToggleDownload(track)
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }

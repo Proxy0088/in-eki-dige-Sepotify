@@ -28,6 +28,7 @@ class UserPreferencesRepository(private val context: Context) {
         val RECENT_PLAYED_JSON = stringPreferencesKey("recent_played_tracks_json")
         val RECENT_SEARCHES_JSON = stringPreferencesKey("recent_searches_json")
         val PLAYLISTS_MAP_JSON = stringPreferencesKey("playlists_tracks_map_json")
+        val ARTIST_PLAY_COUNTS_JSON = stringPreferencesKey("artist_play_counts_json")
     }
 
     // Liked songs IDs (clean default emptySet)
@@ -127,6 +128,27 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    // Artist play counts map (normalized artist name -> total play count)
+    val artistPlayCounts: Flow<Map<String, Int>> = context.dataStore.data.map { preferences ->
+        val jsonStr = preferences[PreferencesKeys.ARTIST_PLAY_COUNTS_JSON] ?: ""
+        if (jsonStr.isEmpty()) {
+            emptyMap()
+        } else {
+            try {
+                val obj = JSONObject(jsonStr)
+                val map = mutableMapOf<String, Int>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    map[k] = obj.optInt(k, 0)
+                }
+                map
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
+    }
+
     suspend fun toggleLike(trackId: String) {
         context.dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.LIKED_TRACKS] ?: emptySet()
@@ -169,6 +191,19 @@ class UserPreferencesRepository(private val context: Context) {
             val outArray = JSONArray()
             trimmed.forEach { outArray.put(it.toJson()) }
             preferences[PreferencesKeys.RECENT_PLAYED_JSON] = outArray.toString()
+
+            // Increment persistent play count for this artist
+            val artistKey = track.artist.trim().lowercase()
+            if (artistKey.isNotEmpty() && artistKey != "local device") {
+                val countsObj = try {
+                    val raw = preferences[PreferencesKeys.ARTIST_PLAY_COUNTS_JSON] ?: ""
+                    if (raw.isNotEmpty()) JSONObject(raw) else JSONObject()
+                } catch (_: Exception) {
+                    JSONObject()
+                }
+                countsObj.put(artistKey, countsObj.optInt(artistKey, 0) + 1)
+                preferences[PreferencesKeys.ARTIST_PLAY_COUNTS_JSON] = countsObj.toString()
+            }
         }
     }
 

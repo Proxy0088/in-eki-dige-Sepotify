@@ -150,6 +150,9 @@ data class AppStrings(
     val playlistEyebrow: String,
     val browseGenresEyebrow: String,
     val browseGenresTitle: String,
+    val localArtistsButton: String,
+    val allLocalArtistsTitle: String,
+    val searchArtistsHint: String,
 
     // Library Screen
     val yourLibrary: String,
@@ -362,6 +365,9 @@ val EnglishStrings = AppStrings(
     playlistEyebrow = "PLAYLIST",
     browseGenresEyebrow = "BROWSE CATEGORIES",
     browseGenresTitle = "Explore by Mood & Genre",
+    localArtistsButton = "Local Artists",
+    allLocalArtistsTitle = "All Device Artists",
+    searchArtistsHint = "Filter artists...",
 
     yourLibrary = "Your library",
     collectionsAndTracks = { cols, trks -> "$cols collections • $trks tracks" },
@@ -571,6 +577,9 @@ val PersianStrings = AppStrings(
     playlistEyebrow = "پلی‌لیست",
     browseGenresEyebrow = "کاوش دسته‌بندی‌ها",
     browseGenresTitle = "ژانرها و حال‌وهوا",
+    localArtistsButton = "خواننده‌های دستگاه",
+    allLocalArtistsTitle = "تمام خواننده‌های حافظه",
+    searchArtistsHint = "جست‌وجوی خواننده...",
 
     yourLibrary = "کتابخانه شما",
     collectionsAndTracks = { cols, trks -> "$cols مجموعه • $trks آهنگ" },

@@ -260,6 +260,7 @@ fun MainAppScreen(
     val recentSearches by prefsRepo.recentSearchQueries.collectAsStateWithLifecycle(initialValue = emptyList())
     val playlistsMap by prefsRepo.playlistsMap.collectAsStateWithLifecycle(initialValue = emptyMap())
     val userLibraries by prefsRepo.userLibraries.collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistPlayCounts by prefsRepo.artistPlayCounts.collectAsStateWithLifecycle(initialValue = emptyMap())
     val isNationalNet by prefsRepo.isNationalNet.collectAsStateWithLifecycle(initialValue = false)
     val networkStatus by remember { mutableStateOf(NetworkStatus.IDLE) }
 
@@ -506,6 +507,7 @@ fun MainAppScreen(
                             onOpenArtist = { artist -> selectedArtist = artist },
                             playlistsMap = playlistsMap,
                             userLibraries = userLibraries.toSet(),
+                            artistPlayCounts = artistPlayCounts,
                             onToggleLike = { track -> handleToggleLike(track) },
                             onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
@@ -544,7 +546,9 @@ fun MainAppScreen(
                             },
                             requestedMode = requestedSearchMode,
                             requestedQuery = requestedSearchQuery,
-                            requestTrigger = searchRequestTrigger
+                            requestTrigger = searchRequestTrigger,
+                            artistPlayCounts = artistPlayCounts,
+                            onOpenArtist = { artist -> selectedArtist = artist }
                         )
                     }
 
