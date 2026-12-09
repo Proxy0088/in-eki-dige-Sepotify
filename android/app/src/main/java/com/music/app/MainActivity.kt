@@ -823,47 +823,35 @@ fun MainAppScreen(
             onSelectLibrary = { /* handled */ }
         )
 
-        // ── Liquid Glass "Add to Playlist / Favorites" Animated Sheet ──
-        AnimatedVisibility(
-            visible = trackForPlaylistDialog != null,
-            enter = slideInVertically(
-                initialOffsetY = { it / 3 },
-                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MODAL)
-            ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)),
-            exit = slideOutVertically(
-                targetOffsetY = { it / 3 },
-                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
-            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST))
-        ) {
-            if (trackForPlaylistDialog != null) {
-                AddToPlaylistSheet(
-                    track = trackForPlaylistDialog,
-                    isLiked = trackForPlaylistDialog?.let { likedIds.contains(it.id) } ?: false,
-                    isDownloaded = trackForPlaylistDialog?.let { downloadedIds.contains(it.id) } ?: false,
-                    playlists = userLibraries.toSet(),
-                    playlistsMap = playlistsMap,
-                    onToggleLike = { track -> handleToggleLike(track) },
-                    onToggleDownload = { track -> handleToggleDownload(track) },
-                    onTogglePlaylist = { playlistName, track ->
-                        val wasIn = playlistsMap[playlistName]?.any { it.id == track.id } == true
-                        scope.launch { prefsRepo.toggleTrackInPlaylist(playlistName, track) }
-                        GlassToastManager.show(
-                            title = if (wasIn) strings.toastRemovedFromPlaylist(playlistName) else strings.toastAddedToPlaylist(playlistName),
-                            description = track.title,
-                            type = if (wasIn) GlassToastType.INFO else GlassToastType.SUCCESS
-                        )
-                    },
-                    onCreatePlaylist = { newName ->
-                        scope.launch { prefsRepo.createPlaylist(newName) }
-                        GlassToastManager.show(
-                            title = strings.toastCreatedPlaylist(newName),
-                            type = GlassToastType.SUCCESS
-                        )
-                    },
-                    onDismiss = { trackForPlaylistDialog = null },
-                    hazeState = rootHazeState
-                )
-            }
+        // ── iOS-style "Add to Playlist / Favorites" Bottom Sheet ──
+        if (trackForPlaylistDialog != null) {
+            AddToPlaylistSheet(
+                track = trackForPlaylistDialog,
+                isLiked = trackForPlaylistDialog?.let { likedIds.contains(it.id) } ?: false,
+                isDownloaded = trackForPlaylistDialog?.let { downloadedIds.contains(it.id) } ?: false,
+                playlists = userLibraries.toSet(),
+                playlistsMap = playlistsMap,
+                onToggleLike = { track -> handleToggleLike(track) },
+                onToggleDownload = { track -> handleToggleDownload(track) },
+                onTogglePlaylist = { playlistName, track ->
+                    val wasIn = playlistsMap[playlistName]?.any { it.id == track.id } == true
+                    scope.launch { prefsRepo.toggleTrackInPlaylist(playlistName, track) }
+                    GlassToastManager.show(
+                        title = if (wasIn) strings.toastRemovedFromPlaylist(playlistName) else strings.toastAddedToPlaylist(playlistName),
+                        description = track.title,
+                        type = if (wasIn) GlassToastType.INFO else GlassToastType.SUCCESS
+                    )
+                },
+                onCreatePlaylist = { newName ->
+                    scope.launch { prefsRepo.createPlaylist(newName) }
+                    GlassToastManager.show(
+                        title = strings.toastCreatedPlaylist(newName),
+                        type = GlassToastType.SUCCESS
+                    )
+                },
+                onDismiss = { trackForPlaylistDialog = null },
+                hazeState = rootHazeState
+            )
         }
 
         // ── Liquid Glass Synchronized Lyrics Sheet ──

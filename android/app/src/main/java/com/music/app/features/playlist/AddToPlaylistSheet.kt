@@ -2,13 +2,16 @@ package com.music.app.features.playlist
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,18 +34,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +54,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +72,7 @@ import com.music.app.core.designsystem.theme.UbuntuFontFamily
 import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.launch
 
 @Composable
 fun AddToPlaylistSheet(
@@ -84,46 +92,124 @@ fun AddToPlaylistSheet(
     if (track == null) return
 
     val colors = LocalSepotifyColors.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     var newPlaylistName by remember { mutableStateOf("") }
     var isCreatingInline by remember { mutableStateOf(false) }
+
+    val initialSlidePx = remember(density) { with(density) { 460.dp.toPx() } }
+    val dismissThresholdPx = remember(density) { with(density) { 96.dp.toPx() } }
+    var sheetHeightPx by remember { mutableFloatStateOf(initialSlidePx) }
+    val offsetY = remember(track.id) { Animatable(initialSlidePx) }
+    var isDismissing by remember(track.id) { mutableStateOf(false) }
+
+    LaunchedEffect(track.id) {
+        offsetY.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+        )
+    }
+
+    fun dismissWithSlide() {
+        if (isDismissing) return
+        isDismissing = true
+        scope.launch {
+            offsetY.animateTo(
+                targetValue = sheetHeightPx.coerceAtLeast(initialSlidePx),
+                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+            )
+            onDismiss()
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (colors.isDark) 0.62f else 0.38f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss
+                onClick = { dismissWithSlide() }
             ),
         contentAlignment = Alignment.BottomCenter
     ) {
-        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+        val sheetShape = RoundedCornerShape(
+            topStart = 32.dp,
+            topEnd = 32.dp,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-                .navigationBarsPadding()
+                .onSizeChanged { size ->
+                    if (size.height > 0) {
+                        sheetHeightPx = size.height.toFloat()
+                    }
+                }
+                .graphicsLayer {
+                    translationY = offsetY.value.coerceAtLeast(0f)
+                }
                 .clip(sheetShape)
                 .background(colors.surfaceCard)
                 .border(1.dp, colors.borderMedium, sheetShape)
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta ->
+                        if (!isDismissing) {
+                            scope.launch {
+                                val next = (offsetY.value + delta).coerceAtLeast(0f)
+                                offsetY.snapTo(next)
+                            }
+                        }
+                    },
+                    onDragStopped = { velocity ->
+                        if (!isDismissing) {
+                            if (offsetY.value > dismissThresholdPx || velocity > 800f) {
+                                dismissWithSlide()
+                            } else {
+                                scope.launch {
+                                    offsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {}
                 )
-                .padding(20.dp),
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // iPhone-style top grabber bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.5.dp)
+                        .clip(CircleShape)
+                        .background(colors.textMuted.copy(alpha = 0.45f))
+                )
+            }
+
             // Track Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -160,21 +246,6 @@ fun AddToPlaylistSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceSubtle)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = LocalAppStrings.current.close,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
 

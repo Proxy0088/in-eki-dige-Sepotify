@@ -89,7 +89,7 @@ internal fun Modifier.externalGlassShadow(
  * - Optical chromatic dispersion (R/G/B split along bezel normal)
  * - Crisp Fresnel rim catchlight on both Dark and Light Parchment surfaces
  */
-private const val LIQUID_GLASS_REFRACTION_AGSL = """
+internal const val LIQUID_GLASS_REFRACTION_AGSL = """
 uniform shader content;
 uniform float2 resolution;
 uniform float cornerRadius;

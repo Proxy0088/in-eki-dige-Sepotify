@@ -97,6 +97,7 @@ import coil.request.SuccessResult
 import com.music.app.core.designsystem.components.GlassDropdownMenu
 import com.music.app.core.designsystem.components.GlassMenuDivider
 import com.music.app.core.designsystem.components.GlassMenuItem
+import com.music.app.core.designsystem.components.rememberGlassMenuState
 import com.music.app.core.designsystem.components.LiquidGlassButton
 import com.music.app.core.designsystem.components.LiquidGlassSurface
 import com.music.app.core.designsystem.components.LiquidGlassVariant
@@ -412,10 +413,10 @@ fun FullScreenPlayer(
                     }
 
                     Box {
-                        var showPlayerMenu by remember { mutableStateOf(false) }
+                        val playerMenuState = rememberGlassMenuState()
 
                         LiquidGlassButton(
-                            onClick = { showPlayerMenu = true },
+                            onClick = { playerMenuState.toggle() },
                             size = 38.dp,
                             icon = Icons.Rounded.MoreHoriz,
                             iconSize = 20.dp,
@@ -426,8 +427,8 @@ fun FullScreenPlayer(
                         )
 
                         GlassDropdownMenu(
-                            expanded = showPlayerMenu,
-                            onDismissRequest = { showPlayerMenu = false },
+                            expanded = playerMenuState.expanded,
+                            onDismissRequest = { playerMenuState.dismiss() },
                             hazeState = playerHazeState
                         ) {
                             GlassMenuItem(
@@ -435,7 +436,7 @@ fun FullScreenPlayer(
                                 icon = Icons.Rounded.Lyrics,
                                 isSelected = showLyrics,
                                 onClick = {
-                                    showPlayerMenu = false
+                                    playerMenuState.dismiss()
                                     showLyrics = !showLyrics
                                 }
                             )
@@ -444,7 +445,7 @@ fun FullScreenPlayer(
                                     text = strings.addToPlaylist,
                                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                                     onClick = {
-                                        showPlayerMenu = false
+                                        playerMenuState.dismiss()
                                         onAddToPlaylist(track)
                                     }
                                 )
@@ -454,7 +455,7 @@ fun FullScreenPlayer(
                                 icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 tint = if (isLiked) AccentAppleRed else null,
                                 onClick = {
-                                    showPlayerMenu = false
+                                    playerMenuState.dismiss()
                                     isLiked = !isLiked
                                 }
                             )
@@ -464,7 +465,7 @@ fun FullScreenPlayer(
                                 icon = Icons.Rounded.Shuffle,
                                 isSelected = isShuffle,
                                 onClick = {
-                                    showPlayerMenu = false
+                                    playerMenuState.dismiss()
                                     onToggleShuffle()
                                 }
                             )
@@ -477,7 +478,7 @@ fun FullScreenPlayer(
                                 icon = if (repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                                 isSelected = repeatMode != RepeatModeState.OFF,
                                 onClick = {
-                                    showPlayerMenu = false
+                                    playerMenuState.dismiss()
                                     onToggleRepeat()
                                 }
                             )

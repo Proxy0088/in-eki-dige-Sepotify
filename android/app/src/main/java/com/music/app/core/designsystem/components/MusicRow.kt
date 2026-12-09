@@ -262,10 +262,10 @@ fun MusicRow(
             }
 
             if (onMoreClick != null) {
-                var showMoreMenu by remember(track.id) { mutableStateOf(false) }
+                val moreMenuState = remember(track.id) { GlassMenuState(false) }
                 Box {
                     IconButton(
-                        onClick = { showMoreMenu = true },
+                        onClick = { moreMenuState.toggle() },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
@@ -277,14 +277,14 @@ fun MusicRow(
                     }
 
                     GlassDropdownMenu(
-                        expanded = showMoreMenu,
-                        onDismissRequest = { showMoreMenu = false }
+                        expanded = moreMenuState.expanded,
+                        onDismissRequest = { moreMenuState.dismiss() }
                     ) {
                         GlassMenuItem(
                             text = if (activePlaying) strings.pause else strings.play,
                             icon = if (activePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             onClick = {
-                                showMoreMenu = false
+                                moreMenuState.dismiss()
                                 onPlay(track)
                             }
                         )
@@ -292,7 +292,7 @@ fun MusicRow(
                             text = strings.addToPlaylist,
                             icon = Icons.AutoMirrored.Rounded.QueueMusic,
                             onClick = {
-                                showMoreMenu = false
+                                moreMenuState.dismiss()
                                 onMoreClick(track)
                             }
                         )
@@ -302,7 +302,7 @@ fun MusicRow(
                                 icon = if (track.isLiked) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
                                 tint = if (track.isLiked) colors.accentPrimary else null,
                                 onClick = {
-                                    showMoreMenu = false
+                                    moreMenuState.dismiss()
                                     onToggleLike(track)
                                 }
                             )
@@ -313,7 +313,7 @@ fun MusicRow(
                                 icon = if (track.isDownloaded) Icons.Default.Check else Icons.Outlined.Download,
                                 tint = if (track.isDownloaded) colors.accentMintText else null,
                                 onClick = {
-                                    showMoreMenu = false
+                                    moreMenuState.dismiss()
                                     onToggleDownload(track)
                                 }
                             )
