@@ -168,22 +168,31 @@ object LyricsService {
         }
     }
 
+    private fun JSONObject.optNonNullString(key: String): String {
+        if (isNull(key)) return ""
+        val value = optString(key, "").trim()
+        return if (value.equals("null", ignoreCase = true)) "" else value
+    }
+
     private fun parseCandidate(json: JSONObject, durationSec: Int): TrackLyrics? {
-        val synced = json.optString("syncedLyrics", "").takeIf { it.isNotBlank() }
+        if (json.optBoolean("instrumental", false)) return null
+
+        val synced = json.optNonNullString("syncedLyrics").takeIf { it.isNotBlank() }
         if (synced != null) {
             val lines = parseSyncedLines(synced)
             if (lines.isNotEmpty()) {
                 return TrackLyrics(
                     isSynced = true,
                     lines = lines,
-                    plainLyrics = json.optString("plainLyrics", null)
+                    plainLyrics = json.optNonNullString("plainLyrics").ifBlank { null }
                 )
             }
         }
 
-        val plain = json.optString("plainLyrics", "").takeIf { it.isNotBlank() }
+        val plain = json.optNonNullString("plainLyrics").takeIf { it.isNotBlank() }
         if (plain != null) {
             val rawLines = plain.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+            if (rawLines.isEmpty()) return null
             val lines = rawLines.mapIndexed { idx, txt ->
                 LyricLine(timeSec = idx * 4f, timeMs = idx * 4000L, text = txt)
             }
@@ -212,8 +221,9 @@ object LyricsService {
 
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
-                val syncedLyrics = item.optString("syncedLyrics", "")
-                val plainLyrics = item.optString("plainLyrics", "")
+                if (item.optBoolean("instrumental", false)) continue
+                val syncedLyrics = item.optNonNullString("syncedLyrics")
+                val plainLyrics = item.optNonNullString("plainLyrics")
                 if (syncedLyrics.isBlank() && plainLyrics.isBlank()) continue
 
                 val itemDuration = item.optDouble("duration", 0.0).toInt()

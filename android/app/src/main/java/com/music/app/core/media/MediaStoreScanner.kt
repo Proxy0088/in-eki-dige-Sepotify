@@ -36,11 +36,12 @@ object MediaStoreScanner {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.DATE_ADDED
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED
         )
 
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000"
-        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC, ${MediaStore.Audio.Media.DATE_MODIFIED} DESC"
 
         try {
             val cursor = context.contentResolver.query(
@@ -58,6 +59,7 @@ object MediaStoreScanner {
                 val albumCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val durationCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dateAddedCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val dateModifiedCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idCol)
@@ -65,7 +67,11 @@ object MediaStoreScanner {
                     val artist = it.getString(artistCol) ?: "Unknown Artist"
                     val album = it.getString(albumCol) ?: "Device Audio"
                     val durationMs = it.getLong(durationCol)
-                    val dateAdded = it.getLong(dateAddedCol)
+                    val rawAdded = it.getLong(dateAddedCol)
+                    val rawModified = it.getLong(dateModifiedCol)
+                    val tsAdded = if (rawAdded in 1L until 10_000_000_000L) rawAdded * 1000L else rawAdded
+                    val tsModified = if (rawModified in 1L until 10_000_000_000L) rawModified * 1000L else rawModified
+                    val dateAdded = if (tsAdded > 0L) tsAdded else tsModified
 
                     val contentUri = ContentUris.withAppendedId(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,

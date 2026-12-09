@@ -213,7 +213,7 @@ fun LyricsSheet(
                                 Text(
                                     text = if (lyricsData?.isSynced == true) strings.syncedLyricsLrclib else strings.lyricsByArtist(track.artist),
                                     fontSize = 12.sp,
-                                    color = if (lyricsData?.isSynced == true) Color(0xFF22D3EE) else Color(0xFFA1A1A6),
+                                    color = if (lyricsData?.isSynced == true) Color(0xFFFA243C) else Color(0xFFA1A1A6),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

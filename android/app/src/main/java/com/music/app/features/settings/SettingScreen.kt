@@ -64,7 +64,7 @@ fun SettingScreen(
         modifier = modifier
             .fillMaxSize()
             .haze(state = hazeState),
-        contentPadding = PaddingValues(top = 128.dp, bottom = 185.dp, start = 16.dp, end = 16.dp),
+        contentPadding = PaddingValues(top = 108.dp, bottom = 182.dp, start = 20.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {

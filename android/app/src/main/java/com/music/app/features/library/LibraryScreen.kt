@@ -22,11 +22,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -67,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -83,10 +87,16 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.music.app.core.designsystem.components.MusicRow
 import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentAppleRed
 import com.music.app.core.designsystem.theme.AccentGold
 import com.music.app.core.designsystem.theme.AccentMint
+import com.music.app.core.designsystem.theme.GradientAubergine
+import com.music.app.core.designsystem.theme.GradientBurgundy
+import com.music.app.core.designsystem.theme.GradientMagenta
+import com.music.app.core.designsystem.theme.GradientPink
 import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.SurfaceNearBlack
 import com.music.app.core.designsystem.theme.UbuntuFontFamily
 import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
@@ -195,155 +205,206 @@ fun LibraryScreen(
             label = "library_view_transition"
         ) { activeCol ->
             if (activeCol == null) {
+                val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 78.dp
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 128.dp, bottom = 184.dp, start = 16.dp, end = 16.dp),
+                    contentPadding = PaddingValues(top = topInset, bottom = 182.dp, start = 20.dp, end = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Header
+                    // Apple Music Exclusive / Immersion Library Hero Band
                     item(key = "library_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            GradientAubergine,
+                                            SurfaceNearBlack,
+                                            Color(0xFF1D1D1F)
+                                        ),
+                                        center = Offset(700f, 40f),
+                                        radius = 900f
+                                    )
+                                )
+                                .padding(20.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = strings.yourLibrary,
-                                    fontFamily = UbuntuFontFamily,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = strings.collectionsAndTracks(collections.size, tracks.size),
-                                    fontSize = 12.sp,
-                                    color = colors.textSecondary
-                                )
-                            }
-
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
-                                        .tactileClickable(pressedScale = 0.95f) { showCreateDialog = true }
-                                        .clip(CircleShape)
-                                        .background(colors.accentPrimary)
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        .weight(1f)
+                                        .padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = strings.newPlaylistDesc,
-                                        tint = colors.onAccentPrimary,
-                                        modifier = Modifier.size(15.dp)
+                                    Text(
+                                        text = strings.libraryHeroEyebrow,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = GradientPink,
+                                        letterSpacing = 0.8.sp
                                     )
                                     Text(
-                                        text = strings.newPlaylistShort,
-                                        fontSize = 12.sp,
+                                        text = strings.yourLibrary,
+                                        fontFamily = UbuntuFontFamily,
+                                        fontSize = 26.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = colors.onAccentPrimary
+                                        color = Color.White,
+                                        letterSpacing = (-0.3).sp
+                                    )
+                                    Text(
+                                        text = strings.collectionsAndTracks(collections.size, tracks.size),
+                                        fontSize = 12.5.sp,
+                                        color = Color.White.copy(alpha = 0.78f)
                                     )
                                 }
 
-                                Box {
-                                    Box(
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
                                         modifier = Modifier
-                                            .size(34.dp)
-                                            .tactileClickable(pressedScale = 0.94f) { showSortMenu = true }
+                                            .tactileClickable(pressedScale = 0.95f) { showCreateDialog = true }
                                             .clip(CircleShape)
-                                            .background(colors.surfaceCard)
-                                            .border(1.dp, colors.borderSubtle, CircleShape),
-                                        contentAlignment = Alignment.Center
+                                            .background(colors.actionBlue)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.FilterList,
-                                            contentDescription = strings.sortDesc,
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(17.dp)
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = strings.newPlaylistDesc,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = strings.newPlaylistShort,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
                                         )
                                     }
 
-                                    DropdownMenu(
-                                        expanded = showSortMenu,
-                                        onDismissRequest = { showSortMenu = false },
-                                        containerColor = colors.surfaceCard,
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, colors.borderMedium)
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(strings.sortDefault, color = colors.textPrimary, fontSize = 13.sp) },
-                                            onClick = { sortOption = "default"; showSortMenu = false }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(strings.sortNameAZ, color = colors.textPrimary, fontSize = 13.sp) },
-                                            onClick = { sortOption = "name"; showSortMenu = false }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(strings.sortTrackCount, color = colors.textPrimary, fontSize = 13.sp) },
-                                            onClick = { sortOption = "count"; showSortMenu = false }
-                                        )
+                                    Box {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .tactileClickable(pressedScale = 0.94f) { showSortMenu = true }
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.FilterList,
+                                                contentDescription = strings.sortDesc,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+
+                                        DropdownMenu(
+                                            expanded = showSortMenu,
+                                            onDismissRequest = { showSortMenu = false },
+                                            containerColor = colors.surfaceCard,
+                                            shape = RoundedCornerShape(16.dp),
+                                            border = BorderStroke(1.dp, colors.borderMedium)
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(strings.sortDefault, color = colors.textPrimary, fontSize = 13.sp) },
+                                                onClick = { sortOption = "default"; showSortMenu = false }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(strings.sortNameAZ, color = colors.textPrimary, fontSize = 13.sp) },
+                                                onClick = { sortOption = "name"; showSortMenu = false }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(strings.sortTrackCount, color = colors.textPrimary, fontSize = 13.sp) },
+                                                onClick = { sortOption = "count"; showSortMenu = false }
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // 2-Column Pinned Highlights (Liked & Downloads — no long-press menu)
+                    // 2-Column Pinned Highlights inside Parchment Band (`apple-music.design.md`)
                     item(key = "pinned_highlights") {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (colors.isDark) Color(0xFF0A0A0C) else Color(0xFFF5F5F7))
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pinnedCollections.forEach { col ->
                                 val colTracks = getTracksForCollection(col)
                                 val accent = if (col.isLiked) colors.accentPrimary else colors.accentMintText
-                                val bgTint = if (col.isLiked) colors.accentPrimary.copy(alpha = 0.14f) else AccentMint.copy(alpha = 0.14f)
-                                val cardShape = RoundedCornerShape(20.dp)
+                                val cardShape = RoundedCornerShape(10.dp)
+                                val cardBg = if (colors.isDark) Color(0xFF1D1D1F) else Color.White
 
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .tactileClickable(pressedScale = 0.96f) { selectedCollection = col }
                                         .clip(cardShape)
-                                        .background(colors.surfaceCard)
-                                        .border(1.dp, accent.copy(alpha = 0.28f), cardShape)
+                                        .background(cardBg)
+                                        .border(1.dp, colors.borderSubtle, cardShape)
                                         .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(bgTint),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Text(
+                                            text = if (col.isLiked) strings.curatedEyebrow else strings.offlineEyebrow,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textSecondary,
+                                            letterSpacing = 0.5.sp
+                                        )
                                         Icon(
                                             imageVector = if (col.isLiked) Icons.Default.Favorite else Icons.Default.Download,
                                             contentDescription = col.name,
                                             tint = accent,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
 
-                                    Column {
+                                    Text(
+                                        text = col.name,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary,
+                                        letterSpacing = (-0.2).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = strings.tracksCount(colTracks.size),
+                                        fontSize = 12.sp,
+                                        color = colors.textSecondary
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .border(1.dp, colors.actionBlue, CircleShape)
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
                                         Text(
-                                            text = col.name,
-                                            fontSize = 14.sp,
+                                            text = strings.openLabel,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = colors.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = strings.tracksCount(colTracks.size),
-                                            fontSize = 11.sp,
-                                            color = colors.textSecondary
+                                            color = colors.actionBlue
                                         )
                                     }
                                 }
@@ -380,10 +441,10 @@ fun LibraryScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(colors.surfaceCard)
-                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(20.dp))
-                                    .padding(horizontal = 24.dp, vertical = 36.dp),
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 24.dp, vertical = 32.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -406,7 +467,7 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .tactileClickable(pressedScale = 0.96f) { showCreateDialog = true }
                                         .clip(CircleShape)
-                                        .background(colors.accentPrimary)
+                                        .background(colors.actionBlue)
                                         .padding(horizontal = 20.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -414,14 +475,14 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = strings.createPlaylist,
-                                        tint = colors.onAccentPrimary,
+                                        tint = Color.White,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = strings.createPlaylist,
-                                        fontSize = 13.sp,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = colors.onAccentPrimary
+                                        color = Color.White
                                     )
                                 }
                             }
@@ -431,19 +492,19 @@ fun LibraryScreen(
                         items(customCollections, key = { it.id }) { col ->
                         val colTracks = getTracksForCollection(col)
                         val firstCover = colTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl
-                        val cardShape = RoundedCornerShape(16.dp)
+                        val cardShape = RoundedCornerShape(10.dp)
                         val isMenuOpen = dropdownTargetCol?.id == col.id
 
                         Box {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(72.dp)
+                                    .height(82.dp)
                                     .clip(cardShape)
-                                    .background(if (isMenuOpen) colors.surfaceSubtle else colors.surfaceCard)
+                                    .background(if (isMenuOpen) colors.surfaceSubtle else if (colors.isDark) Color(0xFF1D1D1F) else Color.White)
                                     .border(
                                         1.dp,
-                                        if (isMenuOpen) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
+                                        if (isMenuOpen) colors.actionBlue.copy(alpha = 0.65f) else colors.borderSubtle,
                                         cardShape
                                     )
                                     .combinedClickable(
@@ -463,11 +524,11 @@ fun LibraryScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .background(
                                                 Brush.linearGradient(
-                                                    listOf(colors.surfaceSubtle, colors.accentPrimary.copy(alpha = 0.18f))
+                                                    listOf(GradientPink, AccentAppleRed, GradientAubergine)
                                                 )
                                             ),
                                         contentAlignment = Alignment.Center
@@ -483,24 +544,31 @@ fun LibraryScreen(
                                             Icon(
                                                 imageVector = Icons.Default.MusicNote,
                                                 contentDescription = null,
-                                                tint = colors.textSecondary,
-                                                modifier = Modifier.size(20.dp)
+                                                tint = Color.White,
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(14.dp))
 
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
+                                            text = strings.playlistEyebrow,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textSecondary,
+                                            letterSpacing = 0.6.sp
+                                        )
+                                        Text(
                                             text = col.name,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = colors.textPrimary,
+                                            letterSpacing = (-0.2).sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = strings.tracksCount(colTracks.size),
                                             fontSize = 12.sp,
@@ -512,7 +580,7 @@ fun LibraryScreen(
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
                                     contentDescription = strings.openDesc,
-                                    tint = colors.textMuted,
+                                    tint = colors.actionBlue,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -606,78 +674,138 @@ fun LibraryScreen(
             } else {
                 // ── Collection Detail View ──
                 val colTracks = getTracksForCollection(activeCol)
+                val detailTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 78.dp
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 128.dp, bottom = 184.dp, start = 16.dp, end = 16.dp),
+                    contentPadding = PaddingValues(top = detailTopInset, bottom = 182.dp, start = 20.dp, end = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(key = "detail_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        val heroCover = colTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    if (activeCol.isLiked) {
+                                        Brush.radialGradient(
+                                            colors = listOf(AccentAppleRed, GradientBurgundy, GradientAubergine),
+                                            center = Offset(180f, 80f),
+                                            radius = 850f
+                                        )
+                                    } else {
+                                        Brush.linearGradient(
+                                            colors = listOf(Color(0xFF1D1D1F), SurfaceNearBlack)
+                                        )
+                                    }
+                                )
+                                .padding(18.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                IconButton(
-                                    onClick = { selectedCollection = null },
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.surfaceCard)
-                                        .border(1.dp, colors.borderMedium, CircleShape)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = strings.back,
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                Column {
-                                    Text(
-                                        text = activeCol.name,
-                                        fontFamily = UbuntuFontFamily,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${colTracks.size} tracks",
-                                        fontSize = 12.sp,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                            }
-
-                            if (colTracks.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Row(
-                                    modifier = Modifier
-                                        .tactileClickable(pressedScale = 0.94f) { onPlayTrack(colTracks.first()) }
-                                        .clip(CircleShape)
-                                        .background(colors.accentPrimary)
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = strings.playAll,
-                                        tint = colors.onAccentPrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = strings.play,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.onAccentPrimary
-                                    )
+                                    IconButton(
+                                        onClick = { selectedCollection = null },
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = strings.back,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    if (colTracks.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .tactileClickable(pressedScale = 0.94f) { onPlayTrack(colTracks.first()) }
+                                                .clip(CircleShape)
+                                                .background(colors.actionBlue)
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayArrow,
+                                                contentDescription = strings.playAll,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = strings.playAll,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(
+                                                Brush.linearGradient(listOf(GradientPink, GradientMagenta, GradientAubergine))
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!heroCover.isNullOrEmpty()) {
+                                            AsyncImage(
+                                                model = heroCover,
+                                                contentDescription = activeCol.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = if (activeCol.isLiked) Icons.Default.Favorite else Icons.Default.MusicNote,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = if (activeCol.isLiked) strings.curatedEyebrow else if (activeCol.isDownloads) strings.offlineEyebrow else strings.playlistEyebrow,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            letterSpacing = 0.7.sp
+                                        )
+                                        Text(
+                                            text = activeCol.name,
+                                            fontFamily = UbuntuFontFamily,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            letterSpacing = (-0.3).sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = strings.tracksCount(colTracks.size),
+                                            fontSize = 13.sp,
+                                            color = Color.White.copy(alpha = 0.78f)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -36,6 +40,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -57,15 +65,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.app.core.designsystem.components.GlassTabItem
+import com.music.app.core.designsystem.components.GlassTabs
 import com.music.app.core.designsystem.components.MusicRow
 import com.music.app.core.designsystem.localization.AppLanguage
 import com.music.app.core.designsystem.localization.LocalAppLanguage
 import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentAppleRed
 import com.music.app.core.designsystem.theme.AccentGold
 import com.music.app.core.designsystem.theme.AccentMint
+import com.music.app.core.designsystem.theme.GradientAubergine
+import com.music.app.core.designsystem.theme.GradientCoral
+import com.music.app.core.designsystem.theme.GradientCrimson
+import com.music.app.core.designsystem.theme.GradientMagenta
+import com.music.app.core.designsystem.theme.GradientPink
+import com.music.app.core.designsystem.theme.GradientRose
 import com.music.app.core.designsystem.theme.HorizontalBlurFadingBox
 import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import com.music.app.core.designsystem.theme.SepotifyMotion
+import com.music.app.core.designsystem.theme.SurfaceNearBlack
 import com.music.app.core.designsystem.theme.UbuntuFontFamily
 import com.music.app.core.designsystem.theme.horizontalFadingEdge
 import com.music.app.core.designsystem.theme.tactileClickable
@@ -82,6 +100,16 @@ enum class SearchMode(val label: String) {
     ONLINE("Online"),
     NATIONAL_NET("IR Net"),
     LOCAL("Device")
+}
+
+private enum class LocalSortOrder {
+    DOWNLOAD_DATE,
+    RECENTLY_PLAYED
+}
+
+private fun normalizedDownloadTimestamp(track: Track): Long {
+    val raw = track.dateAdded
+    return if (raw in 1L until 10_000_000_000L) raw * 1000L else raw
 }
 
 @Composable
@@ -107,6 +135,7 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var searchMode by remember { mutableStateOf(requestedMode ?: SearchMode.ONLINE) }
+    var localSortOrder by remember { mutableStateOf(LocalSortOrder.DOWNLOAD_DATE) }
     var retryTrigger by remember { mutableIntStateOf(0) }
     val chipsListState = rememberLazyListState()
 
@@ -170,21 +199,38 @@ fun SearchScreen(
         }
     }
 
-    val displayTracks = remember(tracks, recentTracks, onlineResults, query, effectiveOnlineQuery, selectedCategory, searchMode) {
+    val displayTracks = remember(tracks, recentTracks, onlineResults, query, effectiveOnlineQuery, selectedCategory, searchMode, localSortOrder) {
         val baseList = when (searchMode) {
             SearchMode.LOCAL -> {
-                val deviceTracks = tracks.filter {
-                    it.id.startsWith("device-") || it.url.startsWith("content://") || it.isDownloaded
+                val deviceTracks = tracks
+                    .filter { it.id.startsWith("device-") || it.url.startsWith("content://") || it.isDownloaded }
+                    .distinctBy { it.id }
+
+                val recentRank = recentTracks.withIndex().associate { it.value.id to it.index }
+                val sortedDevice = when (localSortOrder) {
+                    LocalSortOrder.DOWNLOAD_DATE -> {
+                        deviceTracks.sortedWith(
+                            compareByDescending<Track> { normalizedDownloadTimestamp(it) }
+                                .thenBy { it.title.lowercase() }
+                        )
+                    }
+                    LocalSortOrder.RECENTLY_PLAYED -> {
+                        deviceTracks.sortedWith(
+                            compareBy<Track> { recentRank[it.id] ?: Int.MAX_VALUE }
+                                .thenByDescending { normalizedDownloadTimestamp(it) }
+                        )
+                    }
                 }
+
                 if (query.isNotBlank()) {
                     val q = query.trim().lowercase()
-                    deviceTracks.filter {
+                    sortedDevice.filter {
                         it.title.lowercase().contains(q) ||
                             it.artist.lowercase().contains(q) ||
                             it.album.lowercase().contains(q)
                     }
                 } else {
-                    deviceTracks
+                    sortedDevice
                 }
             }
             SearchMode.ONLINE -> {
@@ -216,17 +262,18 @@ fun SearchScreen(
         }
     }
 
+    val searchTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 78.dp
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 128.dp, bottom = 185.dp, start = 16.dp, end = 16.dp),
+        contentPadding = PaddingValues(top = searchTopInset, bottom = 182.dp, start = 20.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ── 1. Search Input + Mode Switcher ──
         item(key = "search_controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val capsuleShape = RoundedCornerShape(20.dp)
+                val capsuleShape = RoundedCornerShape(10.dp)
                 val inputBorder by animateColorAsState(
-                    targetValue = if (query.isNotEmpty()) colors.accentPrimary.copy(alpha = 0.55f) else colors.borderMedium,
+                    targetValue = if (query.isNotEmpty()) colors.accentPrimary.copy(alpha = 0.55f) else colors.borderSubtle,
                     animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
                     label = "search_input_border"
                 )
@@ -234,11 +281,11 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .clip(capsuleShape)
                         .background(colors.surfaceCard)
                         .border(1.dp, inputBorder, capsuleShape)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -293,149 +340,262 @@ fun SearchScreen(
                     }
                 }
 
-                // Segmented Source Selector ("Tabs sliding" from transitions.dev: 250ms cubic-bezier(0.22, 1, 0.36, 1))
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
-                        .padding(4.dp)
-                ) {
-                    val tabCount = SearchMode.entries.size
-                    val tabWidth = maxWidth / tabCount
-                    val selectedIndex = SearchMode.entries.indexOf(searchMode).coerceAtLeast(0)
-                    val pillOffset by animateDpAsState(
-                        targetValue = tabWidth * selectedIndex,
-                        animationSpec = SepotifyMotion.tabsSlideTween(),
-                        label = "search_tabs_sliding_offset"
-                    )
-                    val pillTint by animateColorAsState(
-                        targetValue = when (searchMode) {
-                            SearchMode.NATIONAL_NET -> AccentMint.copy(alpha = 0.22f)
-                            SearchMode.LOCAL -> AccentGold.copy(alpha = 0.22f)
-                            SearchMode.ONLINE -> colors.accentPrimary.copy(alpha = 0.22f)
-                        },
-                        animationSpec = SepotifyMotion.tabsSlideTween(),
-                        label = "search_tabs_sliding_tint"
-                    )
+                // Segmented Source Selector with Liquid Glass sliding lens (`tabs.json` optics & spring physics)
+                val strings = LocalAppStrings.current
+                val glassTabItems = remember(searchMode, colors, strings) {
+                    SearchMode.entries.map { mode ->
+                        val (accent, pillTint, icon) = when (mode) {
+                            SearchMode.ONLINE -> Triple(
+                                colors.accentPrimary,
+                                colors.accentPrimary.copy(alpha = 0.22f),
+                                Icons.Default.Language
+                            )
+                            SearchMode.NATIONAL_NET -> Triple(
+                                colors.accentMintText,
+                                AccentMint.copy(alpha = 0.22f),
+                                Icons.Default.Security
+                            )
+                            SearchMode.LOCAL -> Triple(
+                                AccentGold,
+                                AccentGold.copy(alpha = 0.22f),
+                                Icons.Default.Folder
+                            )
+                        }
+                        val label = when (mode) {
+                            SearchMode.ONLINE -> strings.searchModeOnline
+                            SearchMode.NATIONAL_NET -> strings.searchModeIrNet
+                            SearchMode.LOCAL -> strings.searchModeLocal
+                        }
+                        GlassTabItem(
+                            value = mode,
+                            label = label,
+                            icon = icon,
+                            accentColor = accent,
+                            pillColor = pillTint
+                        )
+                    }
+                }
+                GlassTabs(
+                    items = glassTabItems,
+                    selectedValue = searchMode,
+                    onSelect = { searchMode = it }
+                )
 
-                    // Sliding active pill (z-index 0)
-                    Box(
-                        modifier = Modifier
-                            .offset(x = pillOffset)
-                            .width(tabWidth)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(pillTint)
-                    )
-
-                    // Tab items (z-index 1)
+                // Device Audio Sort Toggle (Download Time default <-> Recently Played)
+                if (searchMode == SearchMode.LOCAL) {
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SearchMode.entries.forEach { mode ->
-                            val isSelected = searchMode == mode
-                            val targetColor = when {
-                                isSelected && mode == SearchMode.NATIONAL_NET -> colors.accentMintText
-                                isSelected && mode == SearchMode.LOCAL -> AccentGold
-                                isSelected -> colors.accentPrimary
-                                else -> colors.textSecondary
-                            }
-                            val tintColor by animateColorAsState(
-                                targetValue = targetColor,
-                                animationSpec = SepotifyMotion.tabsSlideTween(),
-                                label = "search_tab_text_tint"
-                            )
-                            val icon = when (mode) {
-                                SearchMode.ONLINE -> Icons.Default.Language
-                                SearchMode.NATIONAL_NET -> Icons.Default.Security
-                                SearchMode.LOCAL -> Icons.Default.Folder
-                            }
+                        Text(
+                            text = strings.filesCount(displayTracks.size),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = colors.textSecondary
+                        )
 
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .tactileClickable(pressedScale = 0.96f) { searchMode = mode },
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val strings = LocalAppStrings.current
-                                val modeLabel = when (mode) {
-                                    SearchMode.ONLINE -> strings.searchModeOnline
-                                    SearchMode.NATIONAL_NET -> strings.searchModeIrNet
-                                    SearchMode.LOCAL -> strings.searchModeLocal
+                        Row(
+                            modifier = Modifier
+                                .tactileClickable(pressedScale = 0.95f) {
+                                    localSortOrder = if (localSortOrder == LocalSortOrder.DOWNLOAD_DATE) {
+                                        LocalSortOrder.RECENTLY_PLAYED
+                                    } else {
+                                        LocalSortOrder.DOWNLOAD_DATE
+                                    }
                                 }
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = modeLabel,
-                                    tint = tintColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = modeLabel,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = tintColor
-                                )
-                            }
+                                .clip(CircleShape)
+                                .background(colors.surfaceCard)
+                                .border(1.dp, colors.borderSubtle, CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (localSortOrder == LocalSortOrder.DOWNLOAD_DATE) {
+                                    Icons.Rounded.Schedule
+                                } else {
+                                    Icons.Default.History
+                                },
+                                contentDescription = strings.localSortLabel,
+                                tint = AccentGold,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${strings.localSortLabel}: ${
+                                    if (localSortOrder == LocalSortOrder.DOWNLOAD_DATE) {
+                                        strings.sortDownloadDate
+                                    } else {
+                                        strings.sortRecentlyPlayed
+                                    }
+                                }",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.SwapVert,
+                                contentDescription = null,
+                                tint = colors.actionBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
                     }
                 }
 
-                // Category Filter Chips (Scroll-aware Left/Right Fade Out)
-                LazyRow(
-                    state = chipsListState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalFadingEdge(chipsListState, fadeWidth = 24.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(CATEGORY_CHIPS) { cat ->
-                        val isSelected = selectedCategory == cat
-                        val bg by animateColorAsState(
-                            targetValue = if (isSelected) colors.accentPrimary else colors.surfaceCard,
-                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-                            label = "chip_bg"
-                        )
-                        val border by animateColorAsState(
-                            targetValue = if (isSelected) colors.accentPrimary else colors.borderSubtle,
-                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-                            label = "chip_border"
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .tactileClickable(pressedScale = 0.94f) {
-                                    selectedCategory = if (selectedCategory == cat) "All" else cat
-                                }
-                                .clip(CircleShape)
-                                .background(bg)
-                                .border(1.dp, border, CircleShape)
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            val isFa = LocalAppLanguage.current == AppLanguage.FA
-                            val chipDisplay = if (!isFa) cat else when (cat) {
-                                "All" -> "همه"
-                                "Ambient" -> "امبینت"
-                                "Electronic" -> "الکترونیک"
-                                "Pop" -> "پاپ"
-                                "Rock" -> "راک"
-                                "Classical" -> "کلاسیک"
-                                "Lo-Fi" -> "لو-فای"
-                                else -> cat
-                            }
+                // Browse Categories: Rich Chromatic Apple Music Tiles on Online/IR Net, compact pills on Local
+                if (searchMode != SearchMode.LOCAL) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column {
                             Text(
-                                text = chipDisplay,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else colors.textSecondary
+                                text = strings.browseGenresEyebrow,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textSecondary,
+                                letterSpacing = 0.7.sp
                             )
+                            Text(
+                                text = strings.browseGenresTitle,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                letterSpacing = (-0.25).sp
+                            )
+                        }
+
+                        LazyRow(
+                            state = chipsListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalFadingEdge(chipsListState, fadeWidth = 24.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(CATEGORY_CHIPS) { cat ->
+                                val isSelected = selectedCategory == cat
+                                val isFa = LocalAppLanguage.current == AppLanguage.FA
+                                val chipDisplay = if (!isFa) cat else when (cat) {
+                                    "All" -> "همه"
+                                    "Ambient" -> "امبینت"
+                                    "Electronic" -> "الکترونیک"
+                                    "Pop" -> "پاپ"
+                                    "Rock" -> "راک"
+                                    "Classical" -> "کلاسیک"
+                                    "Lo-Fi" -> "لو-فای"
+                                    else -> cat
+                                }
+                                val tileBrush = when (cat) {
+                                    "All" -> Brush.radialGradient(
+                                        colors = listOf(AccentAppleRed, GradientCrimson, GradientMagenta, GradientAubergine),
+                                        center = Offset(40f, 30f),
+                                        radius = 280f
+                                    )
+                                    "Ambient" -> Brush.linearGradient(listOf(SurfaceNearBlack, GradientAubergine))
+                                    "Electronic" -> Brush.linearGradient(listOf(GradientAubergine, GradientMagenta))
+                                    "Pop" -> Brush.linearGradient(listOf(GradientPink, AccentAppleRed))
+                                    "Rock" -> Brush.linearGradient(listOf(GradientCrimson, Color(0xFF1D1D1F)))
+                                    "Classical" -> Brush.linearGradient(listOf(Color(0xFF1D1D1F), Color(0xFF4A4A50)))
+                                    else -> Brush.linearGradient(listOf(GradientCoral, GradientRose))
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(126.dp)
+                                        .height(68.dp)
+                                        .tactileClickable(pressedScale = 0.94f) {
+                                            selectedCategory = if (selectedCategory == cat) "All" else cat
+                                        }
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tileBrush)
+                                        .border(
+                                            width = if (isSelected) 2.dp else 0.75.dp,
+                                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.18f),
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .padding(12.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color(0xFF1D1D1F),
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = chipDisplay,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        letterSpacing = (-0.2).sp,
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(
+                        state = chipsListState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalFadingEdge(chipsListState, fadeWidth = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(CATEGORY_CHIPS) { cat ->
+                            val isSelected = selectedCategory == cat
+                            val bg by animateColorAsState(
+                                targetValue = if (isSelected) colors.actionBlue else colors.surfaceCard,
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                                label = "chip_bg"
+                            )
+                            val border by animateColorAsState(
+                                targetValue = if (isSelected) colors.actionBlue else colors.borderSubtle,
+                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                                label = "chip_border"
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .tactileClickable(pressedScale = 0.94f) {
+                                        selectedCategory = if (selectedCategory == cat) "All" else cat
+                                    }
+                                    .clip(CircleShape)
+                                    .background(bg)
+                                    .border(1.dp, border, CircleShape)
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                            ) {
+                                val isFa = LocalAppLanguage.current == AppLanguage.FA
+                                val chipDisplay = if (!isFa) cat else when (cat) {
+                                    "All" -> "همه"
+                                    "Ambient" -> "امبینت"
+                                    "Electronic" -> "الکترونیک"
+                                    "Pop" -> "پاپ"
+                                    "Rock" -> "راک"
+                                    "Classical" -> "کلاسیک"
+                                    "Lo-Fi" -> "لو-فای"
+                                    else -> cat
+                                }
+                                Text(
+                                    text = chipDisplay,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) Color.White else colors.textSecondary
+                                )
+                            }
                         }
                     }
                 }
@@ -472,8 +632,8 @@ fun SearchScreen(
                             Text(
                                 text = LocalAppStrings.current.clearAll,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.accentPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.actionBlue,
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .clickable { onClearRecentSearches() }
@@ -533,10 +693,10 @@ fun SearchScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(colors.surfaceCard)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(24.dp))
-                        .padding(vertical = 48.dp),
+                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                        .padding(vertical = 44.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     CircularProgressIndicator(
@@ -559,9 +719,9 @@ fun SearchScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(colors.surfaceCard)
-                        .border(1.dp, colors.accentPrimary.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+                        .border(1.dp, colors.accentPrimary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 24.dp, vertical = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -590,7 +750,7 @@ fun SearchScreen(
                         modifier = Modifier
                             .tactileClickable(pressedScale = 0.95f) { retryTrigger++ }
                             .clip(CircleShape)
-                            .background(colors.accentPrimary)
+                            .background(colors.actionBlue)
                             .padding(horizontal = 22.dp, vertical = 9.dp)
                     ) {
                         Text(

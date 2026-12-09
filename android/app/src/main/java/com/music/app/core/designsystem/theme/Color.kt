@@ -4,56 +4,72 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-// Core Theme Palettes (Obsidian & Warm Alabaster)
-val BackgroundDark = Color(0xFF09090B)
-val BackgroundElevatedDark = Color(0xFF111115)
-val SurfaceCardDark = Color(0xFF16161C)
-val SurfaceSubtleDark = Color(0xFF1E1E26)
+// Core Theme Palettes (Apple Music design.md + iOS 26 Dark & Light)
+val BackgroundDark = Color(0xFF000000)         // surface-black (#000000)
+val BackgroundElevatedDark = Color(0xFF0D161F) // surface-near-black (#0d161f)
+val SurfaceCardDark = Color(0xFF1D1D1F)        // ink (#1d1d1f)
+val SurfaceSubtleDark = Color(0xFF2C2C2E)
 
-val BackgroundLight = Color(0xFFF6F5F2)
-val SurfaceCardLight = Color(0xFFFFFFFF)
-val SurfaceSubtleLight = Color(0xFFECEAE4)
+val BackgroundLight = Color(0xFFFFFFFF)        // canvas (#ffffff)
+val SurfaceCardLight = Color(0xFFF5F5F7)       // canvas-parchment (#f5f5f7)
+val SurfacePearlLight = Color(0xFFFAFAFC)      // surface-pearl (#fafafc)
+val SurfaceSubtleLight = Color(0xFFE8E8ED)     // surface-cool (#e8e8ed)
 
-// Liquid Glass Tokens (Internal blur colors preserved)
-val GlassDockDark = Color(0x85202638)       // rgba(32, 38, 56, 0.52)
-val GlassDockLight = Color(0xA6FFFFFF)      // rgba(255, 255, 255, 0.65)
+// Liquid Glass Tokens (Clear Optical Crystal Glass — Subtle balanced frost)
+val GlassDockDark = Color(0x3E18181E)
+val GlassDockLight = Color(0x46FFFFFF)
 
-val GlassButtonDark = Color(0x52161924)     // rgba(22, 25, 36, 0.32)
-val GlassButtonLight = Color(0x33000000)
+val GlassButtonDark = Color(0x22FFFFFF)
+val GlassButtonLight = Color(0x28FFFFFF)
 
-val GlassActivePillDark = Color(0x2EFFFFFF) // rgba(255, 255, 255, 0.18)
-val GlassActivePillLight = Color(0xFF0F172A)
+val GlassActivePillDark = Color(0x24FA243C)
+val GlassActivePillLight = Color(0x1AFA243C)
 
-val GlassBorderDark = Color(0x33FFFFFF)     // rgba(255, 255, 255, 0.20)
-val GlassBorderLight = Color(0x1F000000)
+val GlassBorderDark = Color(0x38FFFFFF)
+val GlassBorderLight = Color(0xFFD2D2D7)
 
-val GlassHighlightDark = Color(0x59FFFFFF)  // rgba(255, 255, 255, 0.35)
+val GlassHighlightDark = Color(0x52FFFFFF)
 
-// Signature Music Accents (Default when no song is playing)
-val AccentCoral = Color(0xFFFF4D6D)
-val AccentGold = Color(0xFFF5A623)
-val AccentMint = Color(0xFF10B981)
+// Signature Apple Music Palette (apple-music.design.md)
+val AccentAppleRed = Color(0xFFFA243C)         // brand-music-red
+val BrandMusicRedDeep = Color(0xFFD6143A)      // brand-music-red-deep
+val GradientCrimson = Color(0xFFC00020)        // gradient-crimson
+val GradientCoral = Color(0xFFDC4C24)          // gradient-coral
+val GradientRose = Color(0xFFE43240)           // gradient-rose
+val GradientPink = Color(0xFFE83273)           // gradient-pink
+val GradientMagenta = Color(0xFFFF4DC3)        // gradient-magenta
+val GradientAubergine = Color(0xFF591962)      // gradient-aubergine
+val GradientBurgundy = Color(0xFF991E2F)       // gradient-burgundy
+val SurfaceNearBlack = Color(0xFF0D161F)       // surface-near-black
+
+val ActionBlueLight = Color(0xFF0066CC)        // primary-action-blue
+val ActionBlueFocus = Color(0xFF0071E3)        // primary-action-blue-focus
+val ActionBlueDark = Color(0xFF0A84FF)
+
+val AccentCoral = AccentAppleRed
+val AccentGold = Color(0xFFFF9F0A)
+val AccentMint = Color(0xFF30D158)
 val AccentMintSoft = Color(0xFF34D399)
 
 // Legacy Accent Aliases
 val AccentAmber = AccentGold
-val AccentCyan = AccentCoral
-val AccentRose = AccentCoral
+val AccentCyan = AccentAppleRed
+val AccentRose = AccentAppleRed
 
-// Borders & Dividers
-val BorderSubtleDark = Color(0x14FFFFFF)
-val BorderMediumDark = Color(0x24FFFFFF)
-val BorderSubtleLight = Color(0x14000000)
-val BorderMediumLight = Color(0x22000000)
+// Borders & Hairlines
+val BorderSubtleDark = Color(0x18FFFFFF)
+val BorderMediumDark = Color(0x2CFFFFFF)
+val BorderSubtleLight = Color(0xFFD2D2D7)      // hairline (#d2d2d7)
+val BorderMediumLight = Color(0xFFB8B8C0)
 
-// Text Colors
-val TextPrimaryDark = Color(0xFFF4F4F6)
-val TextSecondaryDark = Color(0xFFA1A1AA)
-val TextMutedDark = Color(0xFF6B6B76)
+// Text Ink Colors
+val TextPrimaryDark = Color(0xFFFFFFFF)
+val TextSecondaryDark = Color(0xFF98989F)
+val TextMutedDark = Color(0xFF86868B)
 
-val TextPrimaryLight = Color(0xFF141418)
-val TextSecondaryLight = Color(0xFF52525B)
-val TextMutedLight = Color(0xFF71717A)
+val TextPrimaryLight = Color(0xFF1D1D1F)       // ink (#1d1d1f)
+val TextSecondaryLight = Color(0xFF6E6E73)     // ink-secondary (#6e6e73)
+val TextMutedLight = Color(0xFF86868B)         // ink-muted (#86868b)
 
 /**
  * Ensures the extracted album art accent color always has strong visual contrast
@@ -114,7 +130,9 @@ data class SepotifyColors(
     val onAccentPrimary: Color = if (accentPrimary.luminance() > 0.55f) Color(0xFF09090B) else Color.White,
     val accentGold: Color = AccentGold,
     val accentMint: Color = AccentMint,
-    val accentMintText: Color = if (isDark) AccentMintSoft else Color(0xFF059669)
+    val accentMintText: Color = if (isDark) AccentMintSoft else Color(0xFF059669),
+    val actionBlue: Color = if (isDark) ActionBlueDark else ActionBlueLight,
+    val surfacePearl: Color = if (isDark) BackgroundElevatedDark else SurfacePearlLight
 )
 
 fun sepotifyColors(isDark: Boolean, accentColor: Color = AccentCoral): SepotifyColors = if (isDark) {

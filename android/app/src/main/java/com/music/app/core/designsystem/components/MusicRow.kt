@@ -61,8 +61,8 @@ import com.music.app.core.designsystem.theme.SepotifyMotion
 import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
 
-private val MusicRowShape = RoundedCornerShape(16.dp)
-private val MusicCoverShape = RoundedCornerShape(12.dp)
+private val MusicRowShape = RoundedCornerShape(10.dp)
+private val MusicCoverShape = RoundedCornerShape(8.dp)
 
 @Composable
 fun MusicRow(
@@ -178,9 +178,10 @@ fun MusicRow(
                 ) {
                     Text(
                         text = track.title,
-                        fontSize = 14.sp,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (isCurrent) colors.accentPrimary else colors.textPrimary,
+                        letterSpacing = (-0.25).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)

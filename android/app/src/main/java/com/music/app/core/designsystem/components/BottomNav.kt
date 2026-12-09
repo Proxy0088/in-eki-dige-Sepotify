@@ -1,36 +1,31 @@
 package com.music.app.core.designsystem.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,14 +35,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.app.core.designsystem.localization.LocalAppStrings
@@ -58,12 +53,13 @@ import dev.chrisbanes.haze.HazeState
 enum class NavTab(val title: String) {
     HOME("Home"),
     SEARCH("Search"),
-    LIBRARY("Playlists")
+    LIBRARY("Library")
 }
 
 /**
- * Pixel-perfect Bottom Floating Navigation Dock with spring-based sliding active pill.
- * High-performance 120 FPS implementation matching Framer Motion's layoutId="liquid-active-pill".
+ * Apple Music iOS 26 Split Liquid Glass Navigation Dock powered by `liquidglass.onemorethink.dev/r/button.json`:
+ * - Left: Floating frosted glass capsule housing Home & Library with gel swell (`1.07f`), pull & internal press glow
+ * - Right: Detached circular Search Liquid Glass button with full gel swell (`1.08f`), pull & touch-point radial light
  */
 @Composable
 fun BottomNav(
@@ -74,239 +70,251 @@ fun BottomNav(
     isPlaying: Boolean = false
 ) {
     val isDark = LocalIsDarkTheme.current
-    val accent = LocalSepotifyColors.current.accentPrimary
+    val colors = LocalSepotifyColors.current
+    val accent = colors.accentPrimary
     val strings = LocalAppStrings.current
 
-    Box(
+    val primaryTabs = listOf(NavTab.HOME, NavTab.LIBRARY)
+    val isSearchActive = activeTab == NavTab.SEARCH
+
+    val dockPressState = rememberLiquidGlassPressState()
+    val dockGlowAlpha = rememberLiquidGlassGlowAlpha(dockPressState.isPressed)
+
+    val searchPressState = rememberLiquidGlassPressState()
+    val searchGlowAlpha = rememberLiquidGlassGlowAlpha(searchPressState.isPressed)
+
+    Row(
         modifier = modifier
+            .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(bottom = 20.dp),
-        contentAlignment = Alignment.Center
+            .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // Left: Liquid Glass Primary Tab Capsule (Home & Library)
         LiquidGlassSurface(
-            modifier = Modifier.height(58.dp),
+            modifier = Modifier
+                .weight(1f)
+                .height(60.dp)
+                .liquidGlassButtonEffect(dockPressState, pressSwellScale = 1.03f, maxPullDp = 4.dp),
             hazeState = hazeState,
             shape = CircleShape,
             variant = LiquidGlassVariant.Dock,
-            blurRadius = 14.dp,
+            blurRadius = 7.5.dp,
             borderWidth = 1.dp,
-            showTopHighlight = true
+            showTopHighlight = true,
+            pressGlowAlpha = dockGlowAlpha * 0.55f,
+            pressGlowCenter = dockPressState.pressOffset
         ) {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NavTab.entries.forEach { tab ->
+                primaryTabs.forEach { tab ->
                     val isActive = activeTab == tab
                     val label = when (tab) {
                         NavTab.HOME -> strings.navHome
-                        NavTab.SEARCH -> strings.navSearch
                         NavTab.LIBRARY -> strings.navLibrary
+                        NavTab.SEARCH -> strings.navSearch
                     }
                     val interactionSource = remember { MutableInteractionSource() }
-                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val tabGlassState = rememberLiquidGlassPressState()
+                    val tabGlowAlpha = rememberLiquidGlassGlowAlpha(tabGlassState.isPressed)
 
-                    val tabScale by animateFloatAsState(
-                        targetValue = if (isPressed) 0.92f else 1f,
-                        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.65f),
-                        label = "tab_scale"
-                    )
-
-                    val iconTint by animateColorAsState(
+                    val contentTint by animateColorAsState(
                         targetValue = if (isActive) {
                             accent
                         } else {
-                            if (isDark) Color(0xFFB8B8BE) else Color(0xFF64748B)
+                            if (isDark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
                         },
                         animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                        label = "iconTint"
+                        label = "tab_tint_${tab.name}"
                     )
 
-                    val activePillModifier = if (isActive) {
+                    val activePillShape = RoundedCornerShape(26.dp)
+                    val activePillBg = if (isActive) {
                         Modifier
-                            .clip(CircleShape)
-                            .shadow(
-                                elevation = 3.dp,
-                                shape = CircleShape,
-                                spotColor = Color.Black.copy(alpha = 0.25f)
-                            )
+                            .clip(activePillShape)
                             .background(
-                                brush = Brush.linearGradient(
+                                brush = Brush.verticalGradient(
                                     colors = if (isDark) {
                                         listOf(
-                                            accent.copy(alpha = 0.22f),
-                                            accent.copy(alpha = 0.08f)
+                                            Color.White.copy(alpha = 0.18f),
+                                            Color.White.copy(alpha = 0.08f)
                                         )
                                     } else {
                                         listOf(
-                                            accent.copy(alpha = 0.16f),
-                                            accent.copy(alpha = 0.06f)
+                                            Color.White.copy(alpha = 0.72f),
+                                            Color(0xFFF5F5F7).copy(alpha = 0.50f)
                                         )
                                     }
                                 ),
-                                shape = CircleShape
+                                shape = activePillShape
                             )
-                            .drawBehind {
-                                // Meniscus specular reflection
-                                drawLine(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = 0.35f),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    start = Offset(size.width * 0.15f, 1.dp.toPx()),
-                                    end = Offset(size.width * 0.85f, 1.dp.toPx()),
-                                    strokeWidth = 1.2.dp.toPx()
-                                )
-                            }
                             .border(
-                                width = 1.dp,
-                                color = accent.copy(alpha = 0.45f),
-                                shape = CircleShape
+                                width = 0.85.dp,
+                                color = if (isDark) Color.White.copy(alpha = 0.24f) else Color(0xFFD2D2D7).copy(alpha = 0.90f),
+                                shape = activePillShape
                             )
                     } else {
-                        Modifier
+                        Modifier.clip(activePillShape)
                     }
 
                     Box(
                         modifier = Modifier
-                            .height(44.dp)
-                            .defaultMinSize(minWidth = 52.dp)
-                            .graphicsLayer {
-                                scaleX = tabScale
-                                scaleY = tabScale
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .liquidGlassButtonEffect(tabGlassState, pressSwellScale = 1.07f, maxPullDp = 4.dp)
+                            .then(activePillBg)
+                            .drawWithContent {
+                                drawContent()
+                                if (tabGlowAlpha > 0.005f) {
+                                    val c = tabGlassState.pressOffset ?: Offset(size.width / 2f, size.height / 2f)
+                                    val r = (maxOf(size.width, size.height) * 0.9f).coerceAtLeast(1f)
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.34f * tabGlowAlpha),
+                                                Color.Transparent
+                                            ),
+                                            center = c,
+                                            radius = r
+                                        ),
+                                        center = c,
+                                        radius = r
+                                    )
+                                }
                             }
-                            .clip(CircleShape)
-                            .then(activePillModifier)
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
                                 onClick = { onTabSelected(tab) }
-                            )
-                            .animateContentSize(
-                                animationSpec = spring(
-                                    stiffness = 420f,
-                                    dampingRatio = 0.75f
-                                )
-                            )
-                            .padding(
-                                horizontal = if (isActive) 18.dp else 14.dp,
-                                vertical = 4.dp
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                // Icon with optional playing indicator dot
-                                Box(contentAlignment = Alignment.Center) {
-                                    when (tab) {
-                                        NavTab.HOME -> {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Home,
-                                                contentDescription = label,
-                                                tint = iconTint,
-                                                modifier = Modifier.size(21.dp)
-                                            )
-                                            if (isPlaying) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .align(Alignment.TopEnd)
-                                                        .offset(x = 2.dp, y = (-2).dp)
-                                                        .shadow(
-                                                            elevation = 4.dp,
-                                                            shape = CircleShape,
-                                                            spotColor = accent
-                                                        )
-                                                        .background(accent, CircleShape)
-                                                )
-                                            }
-                                        }
-                                        NavTab.SEARCH -> {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Search,
-                                                contentDescription = label,
-                                                tint = iconTint,
-                                                modifier = Modifier.size(21.dp)
-                                            )
-                                        }
-                                        NavTab.LIBRARY -> {
-                                            LucideLibraryIcon(
-                                                tint = iconTint,
-                                                modifier = Modifier.size(21.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                when (tab) {
+                                    NavTab.HOME -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Home,
+                                            contentDescription = label,
+                                            tint = contentTint,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        if (isPlaying) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 3.dp, y = (-1).dp)
+                                                    .shadow(
+                                                        elevation = 3.dp,
+                                                        shape = CircleShape,
+                                                        spotColor = accent
+                                                    )
+                                                    .background(accent, CircleShape)
                                             )
                                         }
                                     }
-                                }
-
-                                // Animated Label for Active Tab
-                                val enterExpandFrom = if (tab == NavTab.SEARCH) Alignment.CenterHorizontally else Alignment.Start
-                                val exitShrinkTowards = if (tab == NavTab.SEARCH) Alignment.CenterHorizontally else Alignment.Start
-
-                                AnimatedVisibility(
-                                    visible = isActive,
-                                    enter = fadeIn(animationSpec = tween(140)) + expandHorizontally(
-                                        animationSpec = spring(
-                                            stiffness = 450f,
-                                            dampingRatio = 0.78f
-                                        ),
-                                        expandFrom = enterExpandFrom
-                                    ),
-                                    exit = fadeOut(animationSpec = tween(100)) + shrinkHorizontally(
-                                        animationSpec = spring(
-                                            stiffness = 450f,
-                                            dampingRatio = 0.78f
-                                        ),
-                                        shrinkTowards = exitShrinkTowards
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.wrapContentWidth(
-                                            align = if (tab == NavTab.SEARCH) Alignment.CenterHorizontally else Alignment.Start,
-                                            unbounded = true
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = label,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (isDark) Color.White else Color(0xFF0F172A),
-                                            letterSpacing = (-0.2).sp,
-                                            maxLines = 1,
-                                            softWrap = false
+                                    NavTab.LIBRARY -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LibraryMusic,
+                                            contentDescription = label,
+                                            tint = contentTint,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                    NavTab.SEARCH -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = label,
+                                            tint = contentTint,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = label,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                color = contentTint,
+                                letterSpacing = (-0.1).sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
             }
         }
-    }
 
-/**
- * Lucide Library icon composed of 3 books (2 upright, 1 leaning)
- */
+        // Right: Detached Circular Liquid Glass Search Button (exact GlassButton physics & glow)
+        val searchInteraction = remember { MutableInteractionSource() }
+        val searchIconTint by animateColorAsState(
+            targetValue = if (isSearchActive) accent else if (isDark) Color.White else Color(0xFF1C1C1E),
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+            label = "search_icon_tint"
+        )
+
+        LiquidGlassSurface(
+            modifier = Modifier
+                .size(60.dp)
+                .liquidGlassButtonEffect(searchPressState, pressSwellScale = 1.08f, maxPullDp = 6.dp)
+                .clickable(
+                    interactionSource = searchInteraction,
+                    indication = null,
+                    onClick = { onTabSelected(NavTab.SEARCH) }
+                ),
+            hazeState = hazeState,
+            shape = CircleShape,
+            variant = LiquidGlassVariant.Dock,
+            blurRadius = 7.5.dp,
+            borderWidth = if (isSearchActive) 1.5.dp else 1.dp,
+            customBaseColor = if (isSearchActive) {
+                if (isDark) Color(0x34FA243C) else Color(0x22FA243C)
+            } else {
+                null
+            },
+            showTopHighlight = true,
+            pressGlowAlpha = searchGlowAlpha,
+            pressGlowCenter = searchPressState.pressOffset
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = strings.navSearch,
+                    tint = searchIconTint,
+                    modifier = Modifier.size(25.dp)
+                )
+            }
+        }
+    }
+}
+
+@Suppress("unused")
 @Composable
 private fun LucideLibraryIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    androidx.compose.foundation.Canvas(modifier = modifier) {
+    Canvas(modifier = modifier) {
         val strokeWidth = 2.0.dp.toPx()
         val w = size.width
         val h = size.height
 
-        // Book 1 (left vertical)
         drawLine(
             color = tint,
             start = Offset(w * 0.20f, h * 0.18f),
@@ -314,8 +322,6 @@ private fun LucideLibraryIcon(
             strokeWidth = strokeWidth,
             cap = StrokeCap.Round
         )
-
-        // Book 2 (middle vertical)
         drawLine(
             color = tint,
             start = Offset(w * 0.48f, h * 0.18f),
@@ -323,8 +329,6 @@ private fun LucideLibraryIcon(
             strokeWidth = strokeWidth,
             cap = StrokeCap.Round
         )
-
-        // Book 3 (right slanted book)
         drawLine(
             color = tint,
             start = Offset(w * 0.72f, h * 0.22f),

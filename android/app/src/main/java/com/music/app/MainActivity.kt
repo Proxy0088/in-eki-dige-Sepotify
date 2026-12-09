@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -71,6 +72,9 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.app.core.data.UserPreferencesRepository
 import com.music.app.core.designsystem.components.BottomNav
+import com.music.app.core.designsystem.components.GlassToastManager
+import com.music.app.core.designsystem.components.GlassToastType
+import com.music.app.core.designsystem.components.GlassToaster
 import com.music.app.core.designsystem.components.NavTab
 import com.music.app.core.designsystem.components.NetworkStatus
 import com.music.app.core.designsystem.components.NetworkStatusToast
@@ -84,13 +88,17 @@ import androidx.palette.graphics.Palette
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.music.app.core.designsystem.theme.AccentAppleRed
 import com.music.app.core.designsystem.theme.AccentCoral
 import com.music.app.core.designsystem.theme.SepotifyTheme
 import com.music.app.core.designsystem.theme.ensureContrastAccent
 import com.music.app.core.media.MediaStoreScanner
 import com.music.app.core.model.Track
 import com.music.app.core.playback.MusicPlayerManager
+import com.music.app.features.home.ArtistDetailSheetModal
+import com.music.app.features.home.ArtistSummary
 import com.music.app.features.home.HomeScreen
+import com.music.app.features.home.ReplayModal
 import com.music.app.features.library.AskListLibraryModal
 import com.music.app.features.library.LibraryScreen
 import androidx.media3.common.Player
@@ -188,7 +196,7 @@ class MainActivity : ComponentActivity() {
                 label = "dynamic_app_accent"
             )
 
-            SepotifyTheme(darkTheme = isDarkTheme, accentColor = animatedAccent) {
+            SepotifyTheme(darkTheme = isDarkTheme, accentColor = AccentAppleRed) {
                 CompositionLocalProvider(
                     LocalAppStrings provides strings,
                     LocalAppLanguage provides appLanguage,
@@ -255,10 +263,34 @@ fun MainAppScreen(
     val isNationalNet by prefsRepo.isNationalNet.collectAsStateWithLifecycle(initialValue = false)
     val networkStatus by remember { mutableStateOf(NetworkStatus.IDLE) }
 
+    val strings = LocalAppStrings.current
+
+    fun handleToggleLike(track: Track) {
+        val wasLiked = likedIds.contains(track.id)
+        scope.launch { prefsRepo.toggleLike(track.id) }
+        GlassToastManager.show(
+            title = if (wasLiked) strings.toastRemovedLiked else strings.toastAddedLiked,
+            description = track.title,
+            type = if (wasLiked) GlassToastType.INFO else GlassToastType.SUCCESS
+        )
+    }
+
+    fun handleToggleDownload(track: Track) {
+        val wasSaved = downloadedIds.contains(track.id)
+        scope.launch { prefsRepo.toggleDownload(track.id) }
+        GlassToastManager.show(
+            title = if (wasSaved) strings.toastRemovedOffline else strings.toastSavedOffline,
+            description = track.title,
+            type = GlassToastType.INFO
+        )
+    }
+
     // Modals & Sheets visibility
     var showSettingsModal by remember { mutableStateOf(false) }
     var showSocialModal by remember { mutableStateOf(false) }
     var showAskListModal by remember { mutableStateOf(false) }
+    var showReplayModal by remember { mutableStateOf(false) }
+    var selectedArtist by remember { mutableStateOf<ArtistSummary?>(null) }
     var trackForPlaylistDialog by remember { mutableStateOf<Track?>(null) }
     var showLyricsSheet by remember { mutableStateOf(false) }
 
@@ -287,6 +319,14 @@ fun MainAppScreen(
             val localTracks = MediaStoreScanner.scanDeviceAudio(context)
             if (localTracks.isNotEmpty()) {
                 withContext(Dispatchers.Main) {
+                    val scannedById = localTracks.associateBy { it.id }
+                    // Refresh MediaStore download timestamps on any cached entries
+                    for (idx in tracksList.indices) {
+                        val updated = scannedById[tracksList[idx].id]
+                        if (updated != null && tracksList[idx].dateAdded != updated.dateAdded) {
+                            tracksList[idx] = tracksList[idx].copy(dateAdded = updated.dateAdded)
+                        }
+                    }
                     val existingIds = tracksList.map { it.id }.toSet()
                     val newTracks = localTracks.filterNot { existingIds.contains(it.id) }
                     tracksList.addAll(newTracks)
@@ -461,14 +501,12 @@ fun MainAppScreen(
                                 searchRequestTrigger++
                                 activeTab = NavTab.SEARCH
                             },
+                            onOpenReplay = { showReplayModal = true },
+                            onOpenArtist = { artist -> selectedArtist = artist },
                             playlistsMap = playlistsMap,
                             userLibraries = userLibraries.toSet(),
-                            onToggleLike = { track ->
-                                scope.launch { prefsRepo.toggleLike(track.id) }
-                            },
-                            onToggleDownload = { track ->
-                                scope.launch { prefsRepo.toggleDownload(track.id) }
-                            },
+                            onToggleLike = { track -> handleToggleLike(track) },
+                            onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             }
@@ -488,12 +526,8 @@ fun MainAppScreen(
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, queue)
                             },
-                            onToggleLike = { track ->
-                                scope.launch { prefsRepo.toggleLike(track.id) }
-                            },
-                            onToggleDownload = { track ->
-                                scope.launch { prefsRepo.toggleDownload(track.id) }
-                            },
+                            onToggleLike = { track -> handleToggleLike(track) },
+                            onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             },
@@ -522,12 +556,8 @@ fun MainAppScreen(
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, syncedTracksList)
                             },
-                            onToggleLike = { track ->
-                                scope.launch { prefsRepo.toggleLike(track.id) }
-                            },
-                            onToggleDownload = { track ->
-                                scope.launch { prefsRepo.toggleDownload(track.id) }
-                            },
+                            onToggleLike = { track -> handleToggleLike(track) },
+                            onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             },
@@ -535,12 +565,20 @@ fun MainAppScreen(
                             userLibraries = userLibraries.toSet(),
                             onCreatePlaylist = { name ->
                                 scope.launch { prefsRepo.createPlaylist(name) }
+                                GlassToastManager.show(
+                                    title = strings.toastCreatedPlaylist(name),
+                                    type = GlassToastType.SUCCESS
+                                )
                             },
                             onRenamePlaylist = { oldName, newName ->
                                 scope.launch { prefsRepo.renamePlaylist(oldName, newName) }
                             },
                             onDeletePlaylist = { name ->
                                 scope.launch { prefsRepo.deletePlaylist(name) }
+                                GlassToastManager.show(
+                                    title = strings.toastDeletedPlaylist(name),
+                                    type = GlassToastType.WARNING
+                                )
                             },
                             openLikedTrigger = openLikedTrigger
                         )
@@ -564,7 +602,10 @@ fun MainAppScreen(
                     NavTab.LIBRARY -> strings.navLibrary
                 },
                 hazeState = rootHazeState,
-                onProfileClick = { showSocialModal = true }
+                onProfileClick = { showSocialModal = true },
+                onReplayClick = if (activeTab == NavTab.HOME) {
+                    { showReplayModal = true }
+                } else null
             )
         }
 
@@ -577,62 +618,43 @@ fun MainAppScreen(
                 .padding(top = 92.dp)
         )
 
-        // ── Bottom Progressive Blur Fade (native HazeProgressive behind BottomNav & Mini Player) ──
-        if (!isPlayerExpanded) {
-            val bgColor = if (isDarkTheme) BackgroundDark else BackgroundLight
-            val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.hazeChild(state = rootHazeState) {
-                    style = HazeStyle(
-                        backgroundColor = bgColor,
-                        tint = HazeTint(bgColor.copy(alpha = 0.65f)),
-                        blurRadius = 16.dp
-                    )
-                    progressive = HazeProgressive.verticalGradient(
-                        startIntensity = 0f,
-                        endIntensity = 1f
-                    )
-                }
-            } else {
-                Modifier.background(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.5f to bgColor.copy(alpha = 0.72f),
-                        1f to bgColor.copy(alpha = 0.95f)
-                    )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .then(blurMod)
-            )
-        }
-
         // ── Floating Mini Player Widget (Docked directly above BottomNav) ──
+        // Rise-up animation ONLY modeled on `liquidglass.onemorethink.dev/r/select.json` (GOOEY):
+        // swells upward out of the bottom dock seam (`TransformOrigin(0.5f, 1f)`), snaps cleanly with subtle recoil,
+        // and sharpens from motion blur as it lands (replays faster in reverse on collapse).
         val showMiniPlayer = !isPlayerExpanded && displayCurrentTrack != null
-        val miniPlayerAlpha by animateFloatAsState(
+        val miniPlayerRise by animateFloatAsState(
             targetValue = if (showMiniPlayer) 1f else 0f,
-            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-            label = "mini_player_alpha"
+            animationSpec = if (showMiniPlayer) {
+                spring(dampingRatio = 0.78f, stiffness = 290f)
+            } else {
+                spring(dampingRatio = 0.94f, stiffness = 540f)
+            },
+            label = "mini_player_select_rise"
         )
-        val miniPlayerSlideY by animateDpAsState(
-            targetValue = if (showMiniPlayer) 0.dp else 50.dp,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
-            label = "mini_player_slide"
-        )
+        val miniPlayerAlpha = (miniPlayerRise / 0.35f).coerceIn(0f, 1f)
+        val miniPlayerBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ((1f - miniPlayerRise.coerceIn(0f, 1f)) * 7f).dp
+        } else {
+            0.dp
+        }
 
         if (displayCurrentTrack != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 94.dp)
+                    .padding(bottom = 86.dp)
                     .graphicsLayer {
                         alpha = miniPlayerAlpha
-                        translationY = miniPlayerSlideY.toPx()
+                        transformOrigin = TransformOrigin(0.5f, 1.0f)
+                        translationY = (1f - miniPlayerRise) * 44.dp.toPx()
+                        scaleX = 0.86f + (0.14f * miniPlayerRise)
+                        scaleY = 0.58f + (0.42f * miniPlayerRise)
                     }
+                    .then(
+                        if (miniPlayerBlurDp > 0.5.dp) Modifier.blur(miniPlayerBlurDp) else Modifier
+                    )
             ) {
                 if (miniPlayerAlpha > 0.01f) {
                     WhenPlayingWidget(
@@ -714,6 +736,52 @@ fun MainAppScreen(
         }
 
         // ── Modals & Liquid Glass Sheets Layer ──
+        ReplayModal(
+            isOpen = showReplayModal,
+            onClose = { showReplayModal = false },
+            tracks = syncedTracksList,
+            recentTracks = syncedRecentTracks,
+            currentTrack = displayCurrentTrack,
+            isPlaying = isPlaying,
+            onPlayTrack = { track, queue ->
+                if (!tracksList.any { it.id == track.id }) {
+                    tracksList.add(0, track)
+                }
+                scope.launch { prefsRepo.addRecentTrack(track) }
+                playerManager.playTrack(track, queue)
+            },
+            onToggleLike = { track ->
+                scope.launch { prefsRepo.toggleLike(track.id) }
+            },
+            onToggleDownload = { track ->
+                scope.launch { prefsRepo.toggleDownload(track.id) }
+            },
+            onAddToPlaylist = { track ->
+                trackForPlaylistDialog = track
+            }
+        )
+
+        ArtistDetailSheetModal(
+            artist = selectedArtist,
+            currentTrack = displayCurrentTrack,
+            isPlaying = isPlaying,
+            onDismiss = { selectedArtist = null },
+            onPlayQueue = { track, queue ->
+                scope.launch { prefsRepo.addRecentTrack(track) }
+                playerManager.playTrack(track, queue)
+                selectedArtist = null
+            },
+            onToggleLike = { track ->
+                scope.launch { prefsRepo.toggleLike(track.id) }
+            },
+            onToggleDownload = { track ->
+                scope.launch { prefsRepo.toggleDownload(track.id) }
+            },
+            onAddToPlaylist = { track ->
+                trackForPlaylistDialog = track
+            }
+        )
+
         SocialAccountModal(
             isOpen = showSocialModal,
             onClose = { showSocialModal = false },
@@ -731,6 +799,10 @@ fun MainAppScreen(
             isNationalNet = isNationalNet,
             onToggleNationalNet = { enabled ->
                 scope.launch { prefsRepo.setNationalNet(enabled) }
+                GlassToastManager.show(
+                    title = if (enabled) strings.toastIrNetEnabled else strings.toastIrNetDisabled,
+                    type = GlassToastType.INFO
+                )
             },
             isDarkTheme = isDarkTheme,
             onToggleTheme = onToggleTheme,
@@ -765,17 +837,23 @@ fun MainAppScreen(
                     isDownloaded = trackForPlaylistDialog?.let { downloadedIds.contains(it.id) } ?: false,
                     playlists = userLibraries.toSet(),
                     playlistsMap = playlistsMap,
-                    onToggleLike = { track ->
-                        scope.launch { prefsRepo.toggleLike(track.id) }
-                    },
-                    onToggleDownload = { track ->
-                        scope.launch { prefsRepo.toggleDownload(track.id) }
-                    },
+                    onToggleLike = { track -> handleToggleLike(track) },
+                    onToggleDownload = { track -> handleToggleDownload(track) },
                     onTogglePlaylist = { playlistName, track ->
+                        val wasIn = playlistsMap[playlistName]?.any { it.id == track.id } == true
                         scope.launch { prefsRepo.toggleTrackInPlaylist(playlistName, track) }
+                        GlassToastManager.show(
+                            title = if (wasIn) strings.toastRemovedFromPlaylist(playlistName) else strings.toastAddedToPlaylist(playlistName),
+                            description = track.title,
+                            type = if (wasIn) GlassToastType.INFO else GlassToastType.SUCCESS
+                        )
                     },
                     onCreatePlaylist = { newName ->
                         scope.launch { prefsRepo.createPlaylist(newName) }
+                        GlassToastManager.show(
+                            title = strings.toastCreatedPlaylist(newName),
+                            type = GlassToastType.SUCCESS
+                        )
                     },
                     onDismiss = { trackForPlaylistDialog = null },
                     hazeState = rootHazeState
@@ -796,5 +874,11 @@ fun MainAppScreen(
                 hazeState = rootHazeState
             )
         }
+
+        // ── Floating Liquid Glass Toast Stack (`liquidglass.onemorethink.dev/r/toast.json`) ──
+        GlassToaster(
+            hazeState = rootHazeState,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
