@@ -3,8 +3,13 @@ package com.music.app.core.network.newpipe
 import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -17,6 +22,8 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 object StreamResolver {
@@ -34,9 +41,12 @@ object StreamResolver {
         .build()
 
     private val probeClient = com.music.app.core.network.VpnResilientHttp.newBuilder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
         .build()
+
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val racePool = Executors.newCachedThreadPool()
 
     private data class CachedStream(
         val url: String,
@@ -44,8 +54,12 @@ object StreamResolver {
     )
 
     private val streamCache = ConcurrentHashMap<String, CachedStream>()
+    private val inFlightResolves = ConcurrentHashMap<String, Deferred<String?>>()
     private val trackToVideoIdMap = ConcurrentHashMap<String, String>()
     private val trackCandidatesMap = ConcurrentHashMap<String, List<String>>()
+
+    @Volatile
+    private var isRefreshingInvidiousList = false
 
     @Volatile
     private var dynamicInvidiousInstances: List<String> = emptyList()
@@ -204,8 +218,13 @@ object StreamResolver {
             if (cached != null && (System.currentTimeMillis() - cached.timestamp < CACHE_TTL_MS)) {
                 return@withContext cached.url
             }
+            val existingJob = inFlightResolves[videoId]
+            if (existingJob != null && existingJob.isActive) {
+                return@withContext existingJob.await()
+            }
         } else {
             streamCache.remove(videoId)
+            inFlightResolves.remove(videoId)?.cancel()
         }
 
         val candidates = mutableListOf<String>()
@@ -217,27 +236,35 @@ object StreamResolver {
         }
         val distinctCandidates = candidates.distinct()
 
-        for (candId in distinctCandidates) {
-            ensureActive()
-            val resolvedUrl = resolveDirectVideoId(candId)
-            if (!resolvedUrl.isNullOrEmpty()) {
-                if (trackKey.isNotEmpty()) {
-                    trackToVideoIdMap[trackKey] = candId
+        val resolveJob = bgScope.async {
+            for (candId in distinctCandidates) {
+                ensureActive()
+                val resolvedUrl = resolveDirectVideoId(candId)
+                if (!resolvedUrl.isNullOrEmpty()) {
+                    if (trackKey.isNotEmpty()) {
+                        trackToVideoIdMap[trackKey] = candId
+                    }
+                    return@async resolvedUrl
                 }
-                return@withContext resolvedUrl
             }
-        }
 
-        // Last resort for artist+title tracks: Audius open music stream
-        if (parsedTitle.isNotEmpty()) {
-            resolveViaAudius(parsedArtist, parsedTitle)?.let { audiusUrl ->
-                streamCache[videoId] = CachedStream(audiusUrl)
-                return@withContext audiusUrl
+            // Last resort for artist+title tracks: Audius open music stream
+            if (parsedTitle.isNotEmpty()) {
+                resolveViaAudius(parsedArtist, parsedTitle)?.let { audiusUrl ->
+                    streamCache[videoId] = CachedStream(audiusUrl)
+                    return@async audiusUrl
+                }
             }
-        }
 
-        Log.e(TAG, "All candidate videoIds failed for identifier: $identifier (tried: ${distinctCandidates.joinToString()})")
-        return@withContext null
+            Log.e(TAG, "All candidate videoIds failed for identifier: $identifier (tried: ${distinctCandidates.joinToString()})")
+            null
+        }
+        inFlightResolves[videoId] = resolveJob
+        try {
+            return@withContext resolveJob.await()
+        } finally {
+            inFlightResolves.remove(videoId, resolveJob)
+        }
     }
 
     private data class InnertubeClientConfig(
@@ -323,6 +350,8 @@ object StreamResolver {
                     val formats = json.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
                         ?: return@use
 
+                    var optimalMp4Url: String? = null
+                    var optimalMp4Bitrate = -1
                     var bestMp4Url: String? = null
                     var bestMp4Bitrate = -1
                     var bestAnyUrl: String? = null
@@ -335,9 +364,16 @@ object StreamResolver {
                         val directUrl = f.optString("url")
                         if (directUrl.isBlank()) continue
                         val bitrate = f.optInt("bitrate", 0)
-                        if (mime.startsWith("audio/mp4") && bitrate > bestMp4Bitrate) {
-                            bestMp4Bitrate = bitrate
-                            bestMp4Url = directUrl
+                        if (mime.startsWith("audio/mp4")) {
+                            // Prefer ~128kbps AAC (96-165kbps) for fast VPN startup & zero stutter
+                            if (bitrate in 96_000..165_000 && bitrate > optimalMp4Bitrate) {
+                                optimalMp4Bitrate = bitrate
+                                optimalMp4Url = directUrl
+                            }
+                            if (bitrate > bestMp4Bitrate) {
+                                bestMp4Bitrate = bitrate
+                                bestMp4Url = directUrl
+                            }
                         }
                         if (bitrate > bestAnyBitrate) {
                             bestAnyBitrate = bitrate
@@ -345,10 +381,14 @@ object StreamResolver {
                         }
                     }
 
-                    val chosen = bestMp4Url ?: bestAnyUrl
+                    val chosen = optimalMp4Url ?: bestMp4Url ?: bestAnyUrl
                     if (!chosen.isNullOrEmpty()) {
-                        val kbps = (if (bestMp4Url != null) bestMp4Bitrate else bestAnyBitrate) / 1000
-                        Log.i(TAG, "Innertube ${cfg.clientName} resolved $videoId ($kbps kbps)")
+                        val chosenRate = when {
+                            optimalMp4Url != null -> optimalMp4Bitrate
+                            bestMp4Url != null -> bestMp4Bitrate
+                            else -> bestAnyBitrate
+                        }
+                        Log.i(TAG, "Innertube ${cfg.clientName} resolved $videoId (${chosenRate / 1000} kbps)")
                         return chosen
                     }
                 }
@@ -368,39 +408,44 @@ object StreamResolver {
             "https://invidious.f5.si"
         )
         val now = System.currentTimeMillis()
-        if (now - invidiousListTimestamp > INVIDIOUS_LIST_TTL_MS || dynamicInvidiousInstances.isEmpty()) {
-            try {
-                val req = Request.Builder()
-                    .url("https://api.invidious.io/instances.json?sort_by=users")
-                    .header("Accept", "application/json")
-                    .header("User-Agent", BROWSER_UA)
-                    .build()
-                probeClient.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val body = resp.body?.string().orEmpty()
-                        if (body.startsWith("[")) {
-                            val arr = JSONArray(body)
-                            val live = mutableListOf<String>()
-                            for (i in 0 until arr.length()) {
-                                val pair = arr.optJSONArray(i) ?: continue
-                                val info = pair.optJSONObject(1) ?: continue
-                                if (info.optBoolean("api", false) && info.optString("type") == "https") {
-                                    val uri = info.optString("uri").trimEnd('/')
-                                    if (uri.startsWith("https://")) {
-                                        live.add(uri)
+        if ((now - invidiousListTimestamp > INVIDIOUS_LIST_TTL_MS || dynamicInvidiousInstances.isEmpty()) && !isRefreshingInvidiousList) {
+            isRefreshingInvidiousList = true
+            bgScope.launch {
+                try {
+                    val req = Request.Builder()
+                        .url("https://api.invidious.io/instances.json?sort_by=users")
+                        .header("Accept", "application/json")
+                        .header("User-Agent", BROWSER_UA)
+                        .build()
+                    probeClient.newCall(req).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            val body = resp.body?.string().orEmpty()
+                            if (body.startsWith("[")) {
+                                val arr = JSONArray(body)
+                                val live = mutableListOf<String>()
+                                for (i in 0 until arr.length()) {
+                                    val pair = arr.optJSONArray(i) ?: continue
+                                    val info = pair.optJSONObject(1) ?: continue
+                                    if (info.optBoolean("api", false) && info.optString("type") == "https") {
+                                        val uri = info.optString("uri").trimEnd('/')
+                                        if (uri.startsWith("https://")) {
+                                            live.add(uri)
+                                        }
                                     }
                                 }
-                            }
-                            if (live.isNotEmpty()) {
-                                dynamicInvidiousInstances = live
-                                invidiousListTimestamp = now
-                                Log.i(TAG, "Fetched ${live.size} live Invidious instances")
+                                if (live.isNotEmpty()) {
+                                    dynamicInvidiousInstances = live
+                                    invidiousListTimestamp = System.currentTimeMillis()
+                                    Log.i(TAG, "Fetched ${live.size} live Invidious instances")
+                                }
                             }
                         }
                     }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to refresh Invidious instances list: ${e.message}")
+                } finally {
+                    isRefreshingInvidiousList = false
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to refresh Invidious instances list: ${e.message}")
             }
         }
         return (dynamicInvidiousInstances + staticInstances).distinct()
@@ -432,69 +477,142 @@ object StreamResolver {
         }
     }
 
-    private fun resolveViaInvidious(videoId: String): String? {
-        val instances = getInvidiousInstances()
-        for (base in instances) {
-            try {
-                val req = Request.Builder()
-                    .url("$base/api/v1/videos/$videoId?fields=adaptiveFormats")
-                    .header("Accept", "application/json")
-                    .header("User-Agent", BROWSER_UA)
-                    .build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val body = resp.body?.string().orEmpty()
-                    if (body.isBlank() || !body.trimStart().startsWith("{")) return@use
-                    val json = JSONObject(body)
-                    val formats = json.optJSONArray("adaptiveFormats") ?: return@use
+    private fun resolveSingleInvidious(base: String, videoId: String): String? {
+        try {
+            val req = Request.Builder()
+                .url("$base/api/v1/videos/$videoId?fields=adaptiveFormats")
+                .header("Accept", "application/json")
+                .header("User-Agent", BROWSER_UA)
+                .build()
+            probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank() || !body.trimStart().startsWith("{")) return null
+                val json = JSONObject(body)
+                val formats = json.optJSONArray("adaptiveFormats") ?: return null
 
-                    var bestMp4Itag: String? = null
-                    var bestMp4Url: String? = null
-                    var bestMp4Bitrate = -1
-                    var bestAnyItag: String? = null
-                    var bestAnyUrl: String? = null
-                    var bestAnyBitrate = -1
+                var optimalMp4Itag: String? = null
+                var optimalMp4Url: String? = null
+                var optimalMp4Bitrate = -1
+                var bestMp4Itag: String? = null
+                var bestMp4Url: String? = null
+                var bestMp4Bitrate = -1
+                var bestAnyItag: String? = null
+                var bestAnyUrl: String? = null
+                var bestAnyBitrate = -1
 
-                    for (i in 0 until formats.length()) {
-                        val f = formats.optJSONObject(i) ?: continue
-                        val type = f.optString("type")
-                        if (!type.startsWith("audio/")) continue
-                        val url = f.optString("url")
-                        val itag = f.optString("itag")
-                        if (url.isBlank() && itag.isBlank()) continue
-                        val bitrate = f.optString("bitrate").toIntOrNull() ?: 0
-                        if (type.startsWith("audio/mp4") && bitrate > bestMp4Bitrate) {
+                for (i in 0 until formats.length()) {
+                    val f = formats.optJSONObject(i) ?: continue
+                    val type = f.optString("type")
+                    if (!type.startsWith("audio/")) continue
+                    val url = f.optString("url")
+                    val itag = f.optString("itag")
+                    if (url.isBlank() && itag.isBlank()) continue
+                    val bitrate = f.optString("bitrate").toIntOrNull() ?: 0
+                    if (type.startsWith("audio/mp4")) {
+                        if (bitrate in 96_000..165_000 && bitrate > optimalMp4Bitrate) {
+                            optimalMp4Bitrate = bitrate
+                            optimalMp4Itag = itag
+                            optimalMp4Url = url
+                        }
+                        if (bitrate > bestMp4Bitrate) {
                             bestMp4Bitrate = bitrate
                             bestMp4Itag = itag
                             bestMp4Url = url
                         }
-                        if (bitrate > bestAnyBitrate) {
-                            bestAnyBitrate = bitrate
-                            bestAnyItag = itag
-                            bestAnyUrl = url
+                    }
+                    if (bitrate > bestAnyBitrate) {
+                        bestAnyBitrate = bitrate
+                        bestAnyItag = itag
+                        bestAnyUrl = url
+                    }
+                }
+
+                val chosenItag = optimalMp4Itag ?: bestMp4Itag ?: bestAnyItag
+                val chosenUrl = optimalMp4Url ?: bestMp4Url ?: bestAnyUrl
+
+                if (!chosenItag.isNullOrBlank()) {
+                    val proxied = "$base/latest_version?id=$videoId&itag=$chosenItag&local=true"
+                    if (isStreamPlayable(proxied, referer = "$base/")) {
+                        Log.i(TAG, "Invidious ($base) verified proxied stream for $videoId (itag=$chosenItag)")
+                        return proxied
+                    }
+                }
+                if (!chosenUrl.isNullOrEmpty() && isStreamPlayable(chosenUrl)) {
+                    Log.i(TAG, "Invidious ($base) verified direct url for $videoId")
+                    return chosenUrl
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Invidious ($base) failed for $videoId: ${e.message}")
+        }
+        return null
+    }
+
+    private fun resolveViaInvidious(videoId: String): String? {
+        val instances = getInvidiousInstances().take(6)
+        val ecs = java.util.concurrent.ExecutorCompletionService<String?>(racePool)
+        val futures = mutableListOf<Future<String?>>()
+        for (base in instances.take(4)) {
+            futures.add(ecs.submit(java.util.concurrent.Callable { resolveSingleInvidious(base, videoId) }))
+        }
+        repeat(futures.size) {
+            try {
+                val res = ecs.take().get()
+                if (!res.isNullOrEmpty()) {
+                    futures.forEach { it.cancel(true) }
+                    return res
+                }
+            } catch (_: Exception) {}
+        }
+        for (base in instances.drop(4)) {
+            resolveSingleInvidious(base, videoId)?.let { return it }
+        }
+        return null
+    }
+
+    private fun resolveSinglePiped(base: String, videoId: String): String? {
+        try {
+            val req = Request.Builder()
+                .url("$base/streams/$videoId")
+                .header("Accept", "application/json")
+                .header("User-Agent", BROWSER_UA)
+                .build()
+            probeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank() || !body.trimStart().startsWith("{")) return null
+                val json = JSONObject(body)
+                val streams = json.optJSONArray("audioStreams")
+                if (streams != null && streams.length() > 0) {
+                    var optimalUrl: String? = null
+                    var optimalBitrate = -1
+                    var bestUrl: String? = null
+                    var bestBitrate = -1
+                    for (i in 0 until streams.length()) {
+                        val s = streams.optJSONObject(i) ?: continue
+                        val url = s.optString("url")
+                        if (url.isBlank()) continue
+                        val bitrate = s.optInt("bitrate", 0)
+                        if (bitrate in 96_000..165_000 && bitrate > optimalBitrate) {
+                            optimalBitrate = bitrate
+                            optimalUrl = url
+                        }
+                        if (bitrate > bestBitrate) {
+                            bestBitrate = bitrate
+                            bestUrl = url
                         }
                     }
-
-                    val chosenItag = bestMp4Itag ?: bestAnyItag
-                    val chosenUrl = bestMp4Url ?: bestAnyUrl
-
-                    // 1. Prefer local=true proxied stream (verified with browser UA) so googlevideo IP-lock never returns 403
-                    if (!chosenItag.isNullOrBlank()) {
-                        val proxied = "$base/latest_version?id=$videoId&itag=$chosenItag&local=true"
-                        if (isStreamPlayable(proxied, referer = "$base/")) {
-                            Log.i(TAG, "Invidious ($base) verified proxied stream for $videoId (itag=$chosenItag)")
-                            return proxied
-                        }
-                    }
-                    // 2. Fallback to direct googlevideo URL if playable from device IP
+                    val chosenUrl = optimalUrl ?: bestUrl
+                    val chosenBitrate = if (optimalUrl != null) optimalBitrate else bestBitrate
                     if (!chosenUrl.isNullOrEmpty() && isStreamPlayable(chosenUrl)) {
-                        Log.i(TAG, "Invidious ($base) verified direct url for $videoId")
+                        Log.i(TAG, "Piped ($base) resolved $videoId (${chosenBitrate / 1000} kbps)")
                         return chosenUrl
                     }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Invidious ($base) failed for $videoId: ${e.message}")
             }
+        } catch (e: Exception) {
+            Log.w(TAG, "Piped ($base) failed for $videoId: ${e.message}")
         }
         return null
     }
@@ -506,41 +624,18 @@ object StreamResolver {
             "https://pipedapi.adminforge.de",
             "https://pipedapi.leptons.xyz"
         )
-        for (base in pipedInstances) {
+        val ecs = java.util.concurrent.ExecutorCompletionService<String?>(racePool)
+        val futures = pipedInstances.map { base ->
+            ecs.submit(java.util.concurrent.Callable { resolveSinglePiped(base, videoId) })
+        }
+        repeat(futures.size) {
             try {
-                val req = Request.Builder()
-                    .url("$base/streams/$videoId")
-                    .header("Accept", "application/json")
-                    .header("User-Agent", BROWSER_UA)
-                    .build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val body = resp.body?.string().orEmpty()
-                    if (body.isBlank() || !body.trimStart().startsWith("{")) return@use
-                    val json = JSONObject(body)
-                    val streams = json.optJSONArray("audioStreams")
-                    if (streams != null && streams.length() > 0) {
-                        var bestUrl: String? = null
-                        var bestBitrate = -1
-                        for (i in 0 until streams.length()) {
-                            val s = streams.optJSONObject(i) ?: continue
-                            val url = s.optString("url")
-                            if (url.isBlank()) continue
-                            val bitrate = s.optInt("bitrate", 0)
-                            if (bitrate > bestBitrate) {
-                                bestBitrate = bitrate
-                                bestUrl = url
-                            }
-                        }
-                        if (!bestUrl.isNullOrEmpty() && isStreamPlayable(bestUrl)) {
-                            Log.i(TAG, "Piped ($base) resolved $videoId (${bestBitrate / 1000} kbps)")
-                            return bestUrl
-                        }
-                    }
+                val res = ecs.take().get()
+                if (!res.isNullOrEmpty()) {
+                    futures.forEach { it.cancel(true) }
+                    return res
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Piped ($base) failed for $videoId: ${e.message}")
-            }
+            } catch (_: Exception) {}
         }
         return null
     }

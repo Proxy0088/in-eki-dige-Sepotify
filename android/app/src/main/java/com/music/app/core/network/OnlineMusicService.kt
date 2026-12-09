@@ -73,8 +73,8 @@ object OnlineMusicService {
         val itunesTracks = searchITunes(trimmed, limit = 15)
         Log.e("OnlineMusicService", "searchITunes returned: ${itunesTracks.size} tracks")
         if (itunesTracks.isNotEmpty()) {
-            // Fire-and-forget pre-match in background so search results appear immediately
-            itunesTracks.take(2).forEach { track ->
+            // Fire-and-forget pre-match top 5 results in background so playback starts immediately
+            itunesTracks.take(5).forEach { track ->
                 prefetchScope.launch {
                     StreamResolver.prefetchTrack(track.id, track.title, track.artist)
                 }

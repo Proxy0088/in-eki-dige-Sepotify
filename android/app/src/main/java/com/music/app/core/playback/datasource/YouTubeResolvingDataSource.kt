@@ -81,7 +81,7 @@ class YouTubeResolvingDataSource(
                     try {
                         upstreamDataSource.close()
                     } catch (_: Exception) {}
-                    Thread.sleep(2000)
+                    Thread.sleep(350)
 
                     directUrl = resolver.resolve(identifier, forceRefresh = true)
                         ?: throw (if (e2 is IOException) e2 else IOException(e2))

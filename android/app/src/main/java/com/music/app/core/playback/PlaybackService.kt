@@ -6,8 +6,13 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -16,6 +21,7 @@ import com.music.app.MainActivity
 import com.music.app.core.network.VpnResilientHttp
 import com.music.app.core.network.newpipe.StreamResolver
 import com.music.app.core.playback.datasource.YouTubeDataSourceFactory
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -23,6 +29,8 @@ class PlaybackService : MediaSessionService() {
 
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    @OptIn(UnstableApi::class)
+    private var audioCache: SimpleCache? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -47,11 +55,37 @@ class PlaybackService : MediaSessionService() {
             }
         )
 
+        // Bounded 100 MB LRU disk cache so seeks, replays, and VPN micro-drops never re-buffer
+        val cacheDir = File(cacheDir, "exo_audio_cache")
+        val cache = SimpleCache(
+            cacheDir,
+            LeastRecentlyUsedCacheEvictor(100L * 1024L * 1024L),
+            StandaloneDatabaseProvider(this)
+        )
+        audioCache = cache
+
+        val cachedDataSourceFactory = CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(youtubeDataSourceFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
-            .setDataSourceFactory(youtubeDataSourceFactory)
+            .setDataSourceFactory(cachedDataSourceFactory)
+
+        // Fast-start LoadControl: start playing at 550ms buffer, buffer up to 60s ahead for smooth VPN streaming
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 60_000,
+                /* bufferForPlaybackMs = */ 550,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_200
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
 
         val exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -82,6 +116,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    @OptIn(UnstableApi::class)
     override fun onDestroy() {
         mediaSession?.run {
             player.release()
@@ -89,6 +124,10 @@ class PlaybackService : MediaSessionService() {
             mediaSession = null
         }
         player = null
+        try {
+            audioCache?.release()
+        } catch (_: Exception) {}
+        audioCache = null
         super.onDestroy()
     }
 }
