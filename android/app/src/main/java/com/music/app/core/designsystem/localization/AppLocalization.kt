@@ -179,13 +179,24 @@ data class AppStrings(
     val copyDesc: String,
     val deviceAudioEngine: String,
     val deviceAudioEngineSubtitle: String,
-    val nextUp: String
+    val nextUp: String,
+
+    // Apple Music UI additions
+    val topPicksForYou: String,
+    val recentlyAdded: String,
+    val browseCategories: String,
+    val allSongs: String,
+    val favoriteSongs: String,
+    val downloadedMusic: String,
+    val deviceMusicTitle: String,
+    val artistsLabel: String,
+    val albumsLabel: String
 )
 
 val EnglishStrings = AppStrings(
     navHome = "Home",
     navSearch = "Search",
-    navLibrary = "Playlists",
+    navLibrary = "Library",
     defaultTopTitle = "Home",
     profileAndSettingsDesc = "Profile and settings",
     close = "Close",
@@ -339,13 +350,23 @@ val EnglishStrings = AppStrings(
     copyDesc = "Copy",
     deviceAudioEngine = "Device Audio Engine",
     deviceAudioEngineSubtitle = "Media3 ExoPlayer + On-Device NewPipe Extractor active",
-    nextUp = "Next up"
+    nextUp = "Next up",
+
+    topPicksForYou = "Top Picks for You",
+    recentlyAdded = "Recently Added",
+    browseCategories = "Browse Categories",
+    allSongs = "Songs",
+    favoriteSongs = "Favorite Songs",
+    downloadedMusic = "Downloaded",
+    deviceMusicTitle = "Device Music",
+    artistsLabel = "Artists",
+    albumsLabel = "Albums"
 )
 
 val PersianStrings = AppStrings(
     navHome = "خانه",
     navSearch = "جست‌وجو",
-    navLibrary = "پلی‌لیست‌ها",
+    navLibrary = "کتابخانه",
     defaultTopTitle = "خانه",
     profileAndSettingsDesc = "پروفایل و تنظیمات",
     close = "بستن",
@@ -499,7 +520,17 @@ val PersianStrings = AppStrings(
     copyDesc = "کپی",
     deviceAudioEngine = "موتور صوتی دستگاه",
     deviceAudioEngineSubtitle = "Media3 ExoPlayer + استخراج‌گر داخلی فعال است",
-    nextUp = "آهنگ بعدی"
+    nextUp = "آهنگ بعدی",
+
+    topPicksForYou = "پیشنهادهای برتر برای شما",
+    recentlyAdded = "اخیراً اضافه‌شده",
+    browseCategories = "مرور دسته‌بندی‌ها",
+    allSongs = "آهنگ‌ها",
+    favoriteSongs = "آهنگ‌های مورد علاقه",
+    downloadedMusic = "دانلودشده‌ها",
+    deviceMusicTitle = "آهنگ‌های دستگاه",
+    artistsLabel = "هنرمندان",
+    albumsLabel = "آلبوم‌ها"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { EnglishStrings }

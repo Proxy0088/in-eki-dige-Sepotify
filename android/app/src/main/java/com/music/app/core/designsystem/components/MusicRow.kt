@@ -26,11 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -48,7 +49,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,9 +61,15 @@ import com.music.app.core.designsystem.theme.SepotifyMotion
 import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
 
-private val MusicRowShape = RoundedCornerShape(16.dp)
-private val MusicCoverShape = RoundedCornerShape(12.dp)
+private val AppleRowShape = RoundedCornerShape(12.dp)
+private val AppleCoverShape = RoundedCornerShape(9.dp)
 
+/**
+ * Apple Music iOS 26 Track Row:
+ * - Clean borderless list layout with inset hairline bottom divider (not heavy boxed cards)
+ * - 50.dp rounded-square cover artwork with subtle rim
+ * - Crisp Apple Music title/subtitle hierarchy & inline More (...) menu trigger
+ */
 @Composable
 fun MusicRow(
     track: Track,
@@ -73,204 +79,232 @@ fun MusicRow(
     onToggleLike: ((Track) -> Unit)? = null,
     onToggleDownload: ((Track) -> Unit)? = null,
     onMoreClick: ((Track) -> Unit)? = null,
+    showDivider: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalSepotifyColors.current
     val strings = LocalAppStrings.current
     val activePlaying = isCurrent && isPlaying
-    val rowShape = MusicRowShape
     val coverGradient = remember(track.id) { Brush.linearGradient(track.gradientColors) }
 
     val rowBackground by animateColorAsState(
-        targetValue = if (isCurrent) colors.surfaceSubtle else colors.surfaceCard.copy(alpha = if (colors.isDark) 0.9f else 0.96f),
+        targetValue = if (isCurrent) colors.accentPrimary.copy(alpha = if (colors.isDark) 0.11f else 0.08f) else Color.Transparent,
         animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-        label = "row_bg"
-    )
-    val rowBorderColor by animateColorAsState(
-        targetValue = if (isCurrent) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
-        animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-        label = "row_border"
+        label = "apple_row_bg"
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(66.dp)
-            .tactileClickable(pressedScale = 0.98f) { onPlay(track) }
-            .clip(rowShape)
-            .background(rowBackground)
-            .border(1.dp, rowBorderColor, rowShape)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        // Left: Artwork & Metadata
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxWidth()
+                .height(64.dp)
+                .tactileClickable(pressedScale = 0.985f) { onPlay(track) }
+                .clip(AppleRowShape)
+                .background(rowBackground)
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
+            // Left: Square Artwork & Metadata
+            Row(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(MusicCoverShape)
-                    .background(brush = coverGradient),
-                contentAlignment = Alignment.Center
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                var hasValidImage by remember(track.id) { mutableStateOf(false) }
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(AppleCoverShape)
+                        .background(brush = coverGradient)
+                        .border(0.5.dp, colors.borderSubtle, AppleCoverShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    var hasValidImage by remember(track.id) { mutableStateOf(false) }
 
-                if (!track.coverUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = track.coverUrl,
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        onSuccess = { hasValidImage = true },
-                        onError = { hasValidImage = false }
-                    )
-                }
-
-                if (!hasValidImage) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                if (activePlaying) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimatedEqualizerBars()
-                    }
-                } else if (isCurrent) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Pause,
-                            contentDescription = strings.pausedDesc,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                    if (!track.coverUrl.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = track.coverUrl,
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            onSuccess = { hasValidImage = true },
+                            onError = { hasValidImage = false }
                         )
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                    if (!hasValidImage) {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = track.title,
-                        fontSize = 14.sp,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isCurrent) colors.accentPrimary else colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-
-                    if (track.isNationalNet) {
+                    if (activePlaying) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(AccentMint.copy(alpha = 0.16f))
-                                .border(0.5.dp, AccentMint.copy(alpha = 0.45f), CircleShape)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.50f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = strings.irBadge,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.accentMintText
+                            AnimatedEqualizerBars()
+                        }
+                    } else if (isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.48f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Pause,
+                                contentDescription = strings.pausedDesc,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                Text(
-                    text = track.artist,
-                    fontSize = 12.sp,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = track.title,
+                            fontSize = 15.sp,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isCurrent) colors.accentPrimary else colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            letterSpacing = (-0.2).sp,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+
+                        if (track.isNationalNet) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(AccentMint.copy(alpha = 0.16f))
+                                    .border(0.5.dp, AccentMint.copy(alpha = 0.45f), CircleShape)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = strings.irBadge,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.accentMintText
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = buildString {
+                            append(track.artist)
+                            if (track.duration > 0) {
+                                append(" • ")
+                                append(track.durationFormatted)
+                            }
+                        },
+                        fontSize = 13.sp,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Right: Apple Music compact actions
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                if (onToggleLike != null && track.isLiked) {
+                    IconButton(
+                        onClick = { onToggleLike(track) },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = strings.likeDesc,
+                            tint = colors.accentPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                } else if (onToggleLike != null && onMoreClick == null) {
+                    IconButton(
+                        onClick = { onToggleLike(track) },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FavoriteBorder,
+                            contentDescription = strings.likeDesc,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                val isDeviceTrack = track.id.startsWith("device-") || track.url.startsWith("content://")
+                if (onToggleDownload != null && !isDeviceTrack && track.isDownloaded) {
+                    IconButton(
+                        onClick = { onToggleDownload(track) },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = strings.downloadedDesc,
+                            tint = colors.accentMintText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                } else if (onToggleDownload != null && !isDeviceTrack && onMoreClick == null) {
+                    IconButton(
+                        onClick = { onToggleDownload(track) },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = strings.downloadDesc,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                if (onMoreClick != null) {
+                    IconButton(
+                        onClick = { onMoreClick(track) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = strings.more,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // Right: Duration + Actions
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = track.durationFormatted,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.textMuted,
-                modifier = Modifier.padding(end = 4.dp)
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 68.dp, end = 8.dp),
+                thickness = 0.5.dp,
+                color = colors.borderSubtle
             )
-
-            if (onToggleLike != null) {
-                IconButton(
-                    onClick = { onToggleLike(track) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (track.isLiked) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = strings.likeDesc,
-                        tint = if (track.isLiked) colors.accentPrimary else colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            val isDeviceTrack = track.id.startsWith("device-") || track.url.startsWith("content://")
-            if (onToggleDownload != null && !isDeviceTrack) {
-                IconButton(
-                    onClick = { onToggleDownload(track) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (track.isDownloaded) Icons.Default.Check else Icons.Outlined.Download,
-                        contentDescription = if (track.isDownloaded) strings.downloadedDesc else strings.downloadDesc,
-                        tint = if (track.isDownloaded) colors.accentMintText else colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            if (onMoreClick != null) {
-                IconButton(
-                    onClick = { onMoreClick(track) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = strings.more,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
         }
     }
 }

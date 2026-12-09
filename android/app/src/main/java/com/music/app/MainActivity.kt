@@ -2,6 +2,7 @@ package com.music.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,20 +13,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,18 +35,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeChild
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,38 +49,37 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import com.music.app.core.designsystem.localization.AppLanguage
-import com.music.app.core.designsystem.localization.EnglishStrings
-import com.music.app.core.designsystem.localization.LocalAppLanguage
-import com.music.app.core.designsystem.localization.LocalAppStrings
-import com.music.app.core.designsystem.localization.PersianStrings
-import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import androidx.palette.graphics.Palette
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.music.app.core.data.UserPreferencesRepository
 import com.music.app.core.designsystem.components.BottomNav
 import com.music.app.core.designsystem.components.NavTab
 import com.music.app.core.designsystem.components.NetworkStatus
 import com.music.app.core.designsystem.components.NetworkStatusToast
 import com.music.app.core.designsystem.components.TopCapsule
+import com.music.app.core.designsystem.localization.AppLanguage
+import com.music.app.core.designsystem.localization.EnglishStrings
+import com.music.app.core.designsystem.localization.LocalAppLanguage
+import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.localization.PersianStrings
+import com.music.app.core.designsystem.theme.AppleMusicRed
 import com.music.app.core.designsystem.theme.BackgroundDark
 import com.music.app.core.designsystem.theme.BackgroundLight
 import com.music.app.core.designsystem.theme.SepotifyMotion
-import android.graphics.drawable.BitmapDrawable
-import androidx.compose.animation.animateColorAsState
-import androidx.palette.graphics.Palette
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
-import com.music.app.core.designsystem.theme.AccentCoral
 import com.music.app.core.designsystem.theme.SepotifyTheme
 import com.music.app.core.designsystem.theme.ensureContrastAccent
 import com.music.app.core.media.MediaStoreScanner
@@ -93,18 +88,23 @@ import com.music.app.core.playback.MusicPlayerManager
 import com.music.app.features.home.HomeScreen
 import com.music.app.features.library.AskListLibraryModal
 import com.music.app.features.library.LibraryScreen
-import androidx.media3.common.Player
 import com.music.app.features.player.FullScreenPlayer
+import com.music.app.features.player.GooeyMiniPlayerHost
 import com.music.app.features.player.LyricsSheet
 import com.music.app.features.player.RepeatModeState
-import com.music.app.features.player.WhenPlayingWidget
 import com.music.app.features.playlist.AddToPlaylistSheet
+import com.music.app.features.search.SearchMode
 import com.music.app.features.search.SearchScreen
 import com.music.app.features.settings.SettingsModal
 import com.music.app.features.social.SocialAccountModal
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -115,7 +115,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Native Edge-to-Edge full immersion
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -138,14 +137,14 @@ class MainActivity : ComponentActivity() {
             val currentTrack by playerManager!!.currentTrack.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
-            var rawAccent by remember { mutableStateOf(AccentCoral) }
+            var rawAccent by remember { mutableStateOf(AppleMusicRed) }
             LaunchedEffect(currentTrack?.id, currentTrack?.coverUrl) {
                 val track = currentTrack
                 if (track == null) {
-                    rawAccent = AccentCoral
+                    rawAccent = AppleMusicRed
                     return@LaunchedEffect
                 }
-                val fallback = track.gradientColors.firstOrNull() ?: AccentCoral
+                val fallback = track.gradientColors.firstOrNull() ?: AppleMusicRed
                 if (track.coverUrl.isNullOrEmpty()) {
                     rawAccent = fallback
                     return@LaunchedEffect
@@ -226,10 +225,11 @@ fun MainAppScreen(
 
     var activeTab by remember { mutableStateOf(NavTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
-    var requestedSearchMode by remember { mutableStateOf<com.music.app.features.search.SearchMode?>(null) }
+    var requestedSearchMode by remember { mutableStateOf<SearchMode?>(null) }
     var requestedSearchQuery by remember { mutableStateOf<String?>(null) }
-    var searchRequestTrigger by remember { mutableStateOf(0) }
-    var openLikedTrigger by remember { mutableStateOf(0) }
+    var searchRequestTrigger by remember { mutableIntStateOf(0) }
+    var openLikedTrigger by remember { mutableIntStateOf(0) }
+    var navbarRecoilPx by remember { mutableFloatStateOf(0f) }
 
     // Collect states from ExoPlayer / MusicPlayerManager
     val isPlaying by playerManager.isPlaying.collectAsStateWithLifecycle()
@@ -265,32 +265,33 @@ fun MainAppScreen(
     // Single stable Root HazeState covering the entire screen content
     val rootHazeState = remember { HazeState() }
 
-    // Dynamic track list allowing like, download, and local MediaStore additions
-    val tracksList = remember { mutableStateListOf<Track>() }
+    // Dedicated device-only track list strictly ordered by download/save timestamp descending.
+    // Kept completely isolated from recentPlayedTracks so playing a song NEVER reorders Local!
+    val deviceTracksList = remember { mutableStateListOf<Track>() }
 
-    // Populate tracksList from persistent recentPlayedTracks
+    // Separate catalog of online / recently played tracks for Home & Library
+    val onlinePlayedTracksList = remember { mutableStateListOf<Track>() }
+
     LaunchedEffect(recentPlayedTracks) {
         if (recentPlayedTracks.isNotEmpty()) {
-            val currentIds = tracksList.map { it.id }.toSet()
-            val toAdd = recentPlayedTracks.filterNot { currentIds.contains(it.id) }
+            val existingOnlineIds = onlinePlayedTracksList.map { it.id }.toSet()
+            val toAdd = recentPlayedTracks.filter {
+                !it.id.startsWith("device-") && !it.url.startsWith("content://") && !existingOnlineIds.contains(it.id)
+            }
             if (toAdd.isNotEmpty()) {
-                tracksList.addAll(0, toAdd)
+                onlinePlayedTracksList.addAll(0, toAdd)
             }
         }
     }
 
-    // Only show mini player when a track is actively loaded/played in this session
     val displayCurrentTrack = activePlayingTrack
 
     fun loadLocalTracks() {
         scope.launch(Dispatchers.IO) {
             val localTracks = MediaStoreScanner.scanDeviceAudio(context)
-            if (localTracks.isNotEmpty()) {
-                withContext(Dispatchers.Main) {
-                    val existingIds = tracksList.map { it.id }.toSet()
-                    val newTracks = localTracks.filterNot { existingIds.contains(it.id) }
-                    tracksList.addAll(newTracks)
-                }
+            withContext(Dispatchers.Main) {
+                deviceTracksList.clear()
+                deviceTracksList.addAll(localTracks)
             }
         }
     }
@@ -310,7 +311,6 @@ fun MainAppScreen(
         }
     }
 
-    // Launch permission request & local media scan on start
     LaunchedEffect(Unit) {
         val hasAudioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -338,15 +338,37 @@ fun MainAppScreen(
         }
     }
 
-    // Synchronize liked & downloaded state in tracksList (zero-allocation unless inputs change)
-    val syncedTracksList by remember {
-        androidx.compose.runtime.derivedStateOf {
-            tracksList.map { track ->
+    // Strictly ordered device tracks (download time descending) with live liked state
+    val syncedDeviceTracks by remember {
+        derivedStateOf {
+            deviceTracksList.map { track ->
                 track.copy(
                     isLiked = likedIds.contains(track.id),
-                    isDownloaded = downloadedIds.contains(track.id) || track.id.startsWith("device-") || track.url.startsWith("content://")
+                    isDownloaded = true
                 )
             }
+        }
+    }
+
+    // Combined library catalog (device tracks + played online tracks, deduplicated)
+    val syncedTracksList by remember {
+        derivedStateOf {
+            val combined = LinkedHashMap<String, Track>()
+            deviceTracksList.forEach { t ->
+                combined[t.id] = t.copy(
+                    isLiked = likedIds.contains(t.id),
+                    isDownloaded = true
+                )
+            }
+            onlinePlayedTracksList.forEach { t ->
+                if (!combined.containsKey(t.id)) {
+                    combined[t.id] = t.copy(
+                        isLiked = likedIds.contains(t.id),
+                        isDownloaded = downloadedIds.contains(t.id)
+                    )
+                }
+            }
+            combined.values.toList()
         }
     }
 
@@ -379,7 +401,6 @@ fun MainAppScreen(
             .background(if (isDarkTheme) BackgroundDark else BackgroundLight)
     ) {
         // ── Single Permanent Full-Screen Haze Source ──
-        // Placing haze here ensures that tab transitions, scrolling, or modal opens NEVER unregister or freeze blur!
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -395,31 +416,31 @@ fun MainAppScreen(
                                 transformOrigin = TransformOrigin.Center,
                                 animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)
                             ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
-                            (scaleOut(
-                                targetScale = 0.98f,
-                                transformOrigin = TransformOrigin.Center,
-                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
-                            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
+                                (scaleOut(
+                                    targetScale = 0.98f,
+                                    transformOrigin = TransformOrigin.Center,
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                                ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
                         }
                         NavTab.HOME -> {
                             (slideInHorizontally(
                                 initialOffsetX = { -it / 8 },
                                 animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)
                             ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
-                            (slideOutHorizontally(
-                                targetOffsetX = { it / 8 },
-                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
-                            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
+                                (slideOutHorizontally(
+                                    targetOffsetX = { it / 8 },
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                                ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
                         }
                         NavTab.LIBRARY -> {
                             (slideInHorizontally(
                                 initialOffsetX = { it / 8 },
                                 animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM)
                             ) + fadeIn(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_MEDIUM))) togetherWith
-                            (slideOutHorizontally(
-                                targetOffsetX = { -it / 8 },
-                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
-                            ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
+                                (slideOutHorizontally(
+                                    targetOffsetX = { -it / 8 },
+                                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)
+                                ) + fadeOut(animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST)))
                         }
                     }
                 },
@@ -433,6 +454,7 @@ fun MainAppScreen(
                             recentTracks = syncedRecentTracks,
                             currentTrack = displayCurrentTrack,
                             isPlaying = isPlaying,
+                            hazeState = null,
                             onPlayTrack = { track ->
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, syncedTracksList)
@@ -456,7 +478,7 @@ fun MainAppScreen(
                                 activeTab = NavTab.LIBRARY
                             },
                             onOpenDevice = {
-                                requestedSearchMode = com.music.app.features.search.SearchMode.LOCAL
+                                requestedSearchMode = SearchMode.LOCAL
                                 requestedSearchQuery = null
                                 searchRequestTrigger++
                                 activeTab = NavTab.SEARCH
@@ -478,12 +500,15 @@ fun MainAppScreen(
                     NavTab.SEARCH -> {
                         SearchScreen(
                             tracks = syncedTracksList,
+                            deviceTracks = syncedDeviceTracks,
                             recentTracks = syncedRecentTracks,
                             currentTrack = displayCurrentTrack,
                             isPlaying = isPlaying,
+                            hazeState = null,
                             onPlayTrack = { track, queue ->
-                                if (!tracksList.any { it.id == track.id }) {
-                                    tracksList.add(0, track)
+                                val isDevice = track.id.startsWith("device-") || track.url.startsWith("content://")
+                                if (!isDevice && !onlinePlayedTracksList.any { it.id == track.id }) {
+                                    onlinePlayedTracksList.add(0, track)
                                 }
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, queue)
@@ -516,11 +541,17 @@ fun MainAppScreen(
                     NavTab.LIBRARY -> {
                         LibraryScreen(
                             tracks = syncedTracksList,
+                            deviceTracks = syncedDeviceTracks,
                             currentTrack = displayCurrentTrack,
                             isPlaying = isPlaying,
+                            hazeState = null,
                             onPlayTrack = { track ->
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, syncedTracksList)
+                            },
+                            onPlayQueue = { track, queue ->
+                                scope.launch { prefsRepo.addRecentTrack(track) }
+                                playerManager.playTrack(track, queue)
                             },
                             onToggleLike = { track ->
                                 scope.launch { prefsRepo.toggleLike(track.id) }
@@ -549,7 +580,40 @@ fun MainAppScreen(
             }
         }
 
-        // ── Top Glass Capsule (Dock) ──
+        // ── Apple Music iOS 26 TOP Progressive Blur ONLY (Bottom blur completely removed!) ──
+        if (!isPlayerExpanded) {
+            val bgColor = if (isDarkTheme) BackgroundDark else BackgroundLight
+            val topBlurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.hazeChild(state = rootHazeState) {
+                    style = HazeStyle(
+                        backgroundColor = Color.Transparent,
+                        tint = HazeTint(bgColor.copy(alpha = if (isDarkTheme) 0.56f else 0.68f)),
+                        blurRadius = 18.dp
+                    )
+                    progressive = HazeProgressive.verticalGradient(
+                        startIntensity = 1f,
+                        endIntensity = 0f
+                    )
+                }
+            } else {
+                Modifier.background(
+                    brush = Brush.verticalGradient(
+                        0f to bgColor.copy(alpha = 0.94f),
+                        0.6f to bgColor.copy(alpha = 0.68f),
+                        1f to Color.Transparent
+                    )
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(114.dp)
+                    .then(topBlurMod)
+            )
+        }
+
+        // ── Apple Music Top Header (over Top Progressive Blur) ──
         AnimatedVisibility(
             visible = !isPlayerExpanded,
             enter = fadeIn(animationSpec = tween(180)),
@@ -574,81 +638,28 @@ fun MainAppScreen(
             message = playbackNotice,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 92.dp)
+                .padding(top = 96.dp)
         )
 
-        // ── Bottom Progressive Blur Fade (native HazeProgressive behind BottomNav & Mini Player) ──
-        if (!isPlayerExpanded) {
-            val bgColor = if (isDarkTheme) BackgroundDark else BackgroundLight
-            val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.hazeChild(state = rootHazeState) {
-                    style = HazeStyle(
-                        backgroundColor = bgColor,
-                        tint = HazeTint(bgColor.copy(alpha = 0.65f)),
-                        blurRadius = 16.dp
-                    )
-                    progressive = HazeProgressive.verticalGradient(
-                        startIntensity = 0f,
-                        endIntensity = 1f
-                    )
-                }
-            } else {
-                Modifier.background(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.5f to bgColor.copy(alpha = 0.72f),
-                        1f to bgColor.copy(alpha = 0.95f)
-                    )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .then(blurMod)
-            )
-        }
-
-        // ── Floating Mini Player Widget (Docked directly above BottomNav) ──
-        val showMiniPlayer = !isPlayerExpanded && displayCurrentTrack != null
-        val miniPlayerAlpha by animateFloatAsState(
-            targetValue = if (showMiniPlayer) 1f else 0f,
-            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-            label = "mini_player_alpha"
-        )
-        val miniPlayerSlideY by animateDpAsState(
-            targetValue = if (showMiniPlayer) 0.dp else 50.dp,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
-            label = "mini_player_slide"
+        // ── Floating Mini Player with exact select.json Gooey Rise-Up Animation ──
+        GooeyMiniPlayerHost(
+            visible = !isPlayerExpanded && displayCurrentTrack != null,
+            currentTrack = displayCurrentTrack,
+            isPlaying = isPlaying,
+            progressFlow = playerManager.progress,
+            onTogglePlay = { playerManager.togglePlay() },
+            onNextTrack = { playerManager.skipToNext() },
+            onPreviousTrack = { playerManager.skipToPrevious() },
+            onOpenPlayer = { isPlayerExpanded = true },
+            onNavbarRecoilPx = { navbarRecoilPx = it },
+            hazeState = rootHazeState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 88.dp)
         )
 
-        if (displayCurrentTrack != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 94.dp)
-                    .graphicsLayer {
-                        alpha = miniPlayerAlpha
-                        translationY = miniPlayerSlideY.toPx()
-                    }
-            ) {
-                if (miniPlayerAlpha > 0.01f) {
-                    WhenPlayingWidget(
-                        currentTrack = displayCurrentTrack,
-                        isPlaying = isPlaying,
-                        progressFlow = playerManager.progress,
-                        onTogglePlay = { playerManager.togglePlay() },
-                        onNextTrack = { playerManager.skipToNext() },
-                        onOpenPlayer = { isPlayerExpanded = true },
-                        hazeState = rootHazeState
-                    )
-                }
-            }
-        }
-
-        // ── Bottom Glass Navigation Dock ──
+        // ── Apple Music iOS 26 Split Clear Liquid Glass Bottom Navigation Dock ──
         val showBottomNav = !isPlayerExpanded
         val bottomNavAlpha by animateFloatAsState(
             targetValue = if (showBottomNav) 1f else 0f,
@@ -668,12 +679,13 @@ fun MainAppScreen(
                     activeTab = activeTab,
                     onTabSelected = { activeTab = it },
                     isPlaying = isPlaying,
-                    hazeState = rootHazeState
+                    hazeState = rootHazeState,
+                    recoilOffsetPx = navbarRecoilPx
                 )
             }
         }
 
-        // ── FullScreen Player (Animated Slide-up overlay with dedicated Haze) ──
+        // ── FullScreen Player (Apple Music Now Playing Slide-up) ──
         AnimatedVisibility(
             visible = isPlayerExpanded,
             enter = slideInVertically(
@@ -713,7 +725,7 @@ fun MainAppScreen(
             }
         }
 
-        // ── Modals & Liquid Glass Sheets Layer ──
+        // ── Modals & Sheets Layer ──
         SocialAccountModal(
             isOpen = showSocialModal,
             onClose = { showSocialModal = false },
@@ -746,7 +758,6 @@ fun MainAppScreen(
             onSelectLibrary = { /* handled */ }
         )
 
-        // ── Liquid Glass "Add to Playlist / Favorites" Animated Sheet ──
         AnimatedVisibility(
             visible = trackForPlaylistDialog != null,
             enter = slideInVertically(
@@ -783,7 +794,6 @@ fun MainAppScreen(
             }
         }
 
-        // ── Liquid Glass Synchronized Lyrics Sheet ──
         if (showLyricsSheet && displayCurrentTrack != null) {
             val currentPositionMs by playerManager.currentPositionMs.collectAsStateWithLifecycle()
             LyricsSheet(

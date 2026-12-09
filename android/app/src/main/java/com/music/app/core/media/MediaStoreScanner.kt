@@ -13,7 +13,7 @@ import kotlin.math.abs
 object MediaStoreScanner {
 
     private val PRESET_GRADIENTS = listOf(
-        listOf(Color(0xFF22C55E), Color(0xFFA3E635), Color(0xFF14B8A6)), // Emerald / Lime
+        listOf(Color(0xFFFA233B), Color(0xFFFF5E62), Color(0xFF9E1F34)), // Apple Red / Crimson
         listOf(Color(0xFFF59E0B), Color(0xFFFB923C), Color(0xFFEA580C)), // Amber / Orange
         listOf(Color(0xFF3B82F6), Color(0xFF6366F1), Color(0xFF0EA5E9)), // Sky / Indigo
         listOf(Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFFC084FC)), // Purple / Pink
@@ -27,8 +27,12 @@ object MediaStoreScanner {
         return PRESET_GRADIENTS[idx]
     }
 
+    /**
+     * Scans all local music files on the device strictly ordered by download/save time (newest first).
+     * Never mixes with recently played history.
+     */
     suspend fun scanDeviceAudio(context: Context): List<Track> = withContext(Dispatchers.IO) {
-        val tracks = mutableListOf<Track>()
+        val scanned = mutableListOf<Pair<Long, Track>>()
 
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -36,11 +40,12 @@ object MediaStoreScanner {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.DATE_ADDED
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED
         )
 
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000"
-        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC, ${MediaStore.Audio.Media.DATE_MODIFIED} DESC"
 
         try {
             val cursor = context.contentResolver.query(
@@ -58,6 +63,7 @@ object MediaStoreScanner {
                 val albumCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val durationCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dateAddedCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val dateModifiedCol = it.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idCol)
@@ -65,7 +71,21 @@ object MediaStoreScanner {
                     val artist = it.getString(artistCol) ?: "Unknown Artist"
                     val album = it.getString(albumCol) ?: "Device Audio"
                     val durationMs = it.getLong(durationCol)
-                    val dateAdded = it.getLong(dateAddedCol)
+                    val rawAdded = it.getLong(dateAddedCol)
+                    val rawModified = if (dateModifiedCol >= 0) it.getLong(dateModifiedCol) else 0L
+
+                    // MediaStore timestamps are in seconds; pick the latest valid download/save time
+                    val effectiveSec = when {
+                        rawAdded > 0L && rawModified > 0L -> maxOf(rawAdded, rawModified)
+                        rawAdded > 0L -> rawAdded
+                        rawModified > 0L -> rawModified
+                        else -> 0L
+                    }
+                    val normalizedMillis = if (effectiveSec in 1L..9_999_999_999L) {
+                        effectiveSec * 1000L
+                    } else {
+                        effectiveSec
+                    }
 
                     val contentUri = ContentUris.withAppendedId(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -74,8 +94,8 @@ object MediaStoreScanner {
 
                     val gradient = getPaletteForSeed("$title::$artist")
 
-                    tracks.add(
-                        Track(
+                    scanned.add(
+                        id to Track(
                             id = "device-$id",
                             title = title,
                             artist = if (artist.equals("<unknown>", ignoreCase = true)) "Local Device" else artist,
@@ -88,7 +108,7 @@ object MediaStoreScanner {
                             isLiked = false,
                             isDownloaded = true,
                             collection = "downloads",
-                            dateAdded = dateAdded,
+                            dateAdded = normalizedMillis,
                             isNationalNet = false
                         )
                     )
@@ -98,6 +118,12 @@ object MediaStoreScanner {
             e.printStackTrace()
         }
 
-        tracks
+        // Strict download-time descending order, with MediaStore _ID descending as deterministic tie-breaker
+        scanned
+            .sortedWith(
+                compareByDescending<Pair<Long, Track>> { it.second.dateAdded }
+                    .thenByDescending { it.first }
+            )
+            .map { it.second }
     }
 }

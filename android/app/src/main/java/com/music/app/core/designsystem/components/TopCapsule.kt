@@ -1,11 +1,5 @@
 package com.music.app.core.designsystem.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -15,34 +9,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.app.core.designsystem.localization.LocalAppStrings
-import com.music.app.core.designsystem.theme.AudexFontFamily
 import com.music.app.core.designsystem.theme.LocalSepotifyColors
+import com.music.app.core.designsystem.theme.UbuntuFontFamily
 import dev.chrisbanes.haze.HazeState
 
 /**
- * Top capsule header matching reference-web/src/components/TopCapsule.tsx
- * - Height: 68.dp
- * - Corner radius: 36.dp
- * - Typography: Audex 400 32.sp (#EDEDED)
- * - Profile button: 37.dp circle with account vector
- * - Specular top highlight + native liquid glass blur
+ * Apple Music iOS 26 Top Header:
+ * - Sits directly over the top progressive blur (no heavy dark floating bar)
+ * - Bold Apple Music large navigation title on start
+ * - Crystal-clear Liquid Glass circular Profile button (with swell + pull + refraction) on end
  */
 @Composable
 fun TopCapsule(
@@ -51,74 +37,48 @@ fun TopCapsule(
     hazeState: HazeState? = null,
     onProfileClick: () -> Unit = {}
 ) {
+    val colors = LocalSepotifyColors.current
+    val strings = LocalAppStrings.current
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 10.dp, start = 14.dp, end = 14.dp),
+            .padding(top = 10.dp, bottom = 8.dp, start = 20.dp, end = 20.dp),
         contentAlignment = Alignment.Center
     ) {
-        LiquidGlassSurface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp),
-            hazeState = hazeState,
-            shape = RoundedCornerShape(36.dp),
-            variant = LiquidGlassVariant.Dock,
-            blurRadius = 14.dp,
-            showTopHighlight = true
+                .height(48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = title.ifEmpty { strings.defaultTopTitle },
+                fontFamily = UbuntuFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 32.sp,
+                color = colors.textPrimary,
+                letterSpacing = (-0.8).sp
+            )
+
+            // Clear Liquid Glass Profile Button (liquidglass.onemorethink.dev/r/button.json)
+            LiquidGlassButton(
+                onClick = onProfileClick,
+                size = 42.dp,
+                shape = CircleShape,
+                hazeState = hazeState,
+                variant = LiquidGlassVariant.ClearGlass,
+                pullEnabled = true,
+                contentDescription = strings.profileAndSettingsDesc
             ) {
-                val colors = LocalSepotifyColors.current
-                val strings = LocalAppStrings.current
-
-                // Title (Ubuntu font)
-                Text(
-                    text = title.ifEmpty { strings.defaultTopTitle },
-                    fontFamily = AudexFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 32.sp,
-                    color = colors.textPrimary,
-                    letterSpacing = (-0.5).sp
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = strings.profileAndSettingsDesc,
+                    tint = colors.accentPrimary,
+                    modifier = Modifier.size(21.dp)
                 )
-
-                // Profile / Settings Button
-                val interactionSource = remember { MutableInteractionSource() }
-                val isPressed by interactionSource.collectIsPressedAsState()
-                val profileScale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.88f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.65f),
-                    label = "profileScale"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(37.dp)
-                        .graphicsLayer {
-                            scaleX = profileScale
-                            scaleY = profileScale
-                        }
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = onProfileClick
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.AccountCircle,
-                        contentDescription = strings.profileAndSettingsDesc,
-                        tint = colors.accentPrimary,
-                        modifier = Modifier.size(31.dp)
-                    )
-                }
             }
         }
     }

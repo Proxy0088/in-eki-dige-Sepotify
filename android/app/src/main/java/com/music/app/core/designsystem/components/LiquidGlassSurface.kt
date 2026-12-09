@@ -9,26 +9,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.music.app.core.designsystem.theme.DispersionAmber
+import com.music.app.core.designsystem.theme.DispersionCyan
+import com.music.app.core.designsystem.theme.DispersionRose
+import com.music.app.core.designsystem.theme.DispersionViolet
 import com.music.app.core.designsystem.theme.GlassActivePillDark
 import com.music.app.core.designsystem.theme.GlassActivePillLight
-import com.music.app.core.designsystem.theme.GlassBorderDark
-import com.music.app.core.designsystem.theme.GlassBorderLight
-import com.music.app.core.designsystem.theme.GlassButtonDark
-import com.music.app.core.designsystem.theme.GlassButtonLight
-import com.music.app.core.designsystem.theme.GlassDockDark
-import com.music.app.core.designsystem.theme.GlassDockLight
-import com.music.app.core.designsystem.theme.GlassHighlightDark
 import com.music.app.core.designsystem.theme.LocalIsDarkTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
 
 enum class LiquidGlassVariant {
@@ -36,100 +36,71 @@ enum class LiquidGlassVariant {
     Button,
     ActivePill,
     Card,
-    ClearGlass // Uncolored, transparent liquid glass showing moving ambient halos underneath
+    ClearGlass // Crystal-clear refractive glass with chromatic dispersion bevel
 }
 
 /**
- * Universal Native Liquid Glass Surface.
- * Pixel-matched to reference-web/src/index.css tokens.
- *
- * - API 31+ (Android 12+): Hardware accelerated real-time backdrop blur using Haze.
- * - API 24-30: High-opacity fallback frosted gradient glass with zero performance penalty.
+ * True Clear Liquid Glass Surface modeled after liquidglass.onemorethink.dev optics:
+ * - Crystal-clear backdrop (no muddy dark fill) so colors underneath shine vividly through
+ * - Hardware-accelerated Haze optical blur on API 31+ (with crisp clear fallback on API 24-30)
+ * - Prismatic RGB chromatic dispersion rim along curved bezel edges
+ * - 45-degree Fresnel diagonal catch-light + internal bottom caustic bounce
+ * - Optional touch-point internal press light (GLOW/LIGHT from liquidglass engine)
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     shape: Shape = RoundedCornerShape(percent = 50),
-    variant: LiquidGlassVariant = LiquidGlassVariant.Dock,
-    borderWidth: Dp = 1.dp,
-    blurRadius: Dp = 20.dp,
+    variant: LiquidGlassVariant = LiquidGlassVariant.ClearGlass,
+    borderWidth: Dp = 1.1.dp,
+    blurRadius: Dp = 12.dp,
     customBaseColor: Color? = null,
     showTopHighlight: Boolean = true,
+    showChromaticRefraction: Boolean = true,
+    pressLightOrigin: Offset = Offset.Unspecified,
+    pressLightStrength: Float = 0f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
     val isApi31Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    // Glass Background Color depending on Variant & Theme
+    // Crystal-clear base veil (extremely low alpha so real background colors refract clearly)
     val baseColor = customBaseColor ?: when (variant) {
         LiquidGlassVariant.Dock -> if (isDark) {
-            if (isApi31Plus) GlassDockDark else Color(0xDE1A2030)
+            if (isApi31Plus) Color.White.copy(alpha = 0.06f) else Color(0xA61A1A20)
         } else {
-            if (isApi31Plus) GlassDockLight else Color(0xF2FFFFFF)
+            if (isApi31Plus) Color.White.copy(alpha = 0.24f) else Color(0xDCFFFFFF)
         }
         LiquidGlassVariant.Button -> if (isDark) {
-            if (isApi31Plus) GlassButtonDark else Color(0xCC161924)
+            if (isApi31Plus) Color.White.copy(alpha = 0.07f) else Color(0x991C1C22)
         } else {
-            if (isApi31Plus) GlassButtonLight else Color(0xE6E5E7EB)
+            if (isApi31Plus) Color.White.copy(alpha = 0.26f) else Color(0xD8FFFFFF)
         }
         LiquidGlassVariant.ActivePill -> if (isDark) GlassActivePillDark else GlassActivePillLight
         LiquidGlassVariant.Card -> if (isDark) {
-            if (isApi31Plus) Color(0x8013151D) else Color(0xF513151D)
+            if (isApi31Plus) Color(0x38121216) else Color(0xE616161C)
         } else {
-            if (isApi31Plus) Color(0xA6FFFFFF) else Color(0xF8FFFFFF)
+            if (isApi31Plus) Color(0x78FFFFFF) else Color(0xF2FFFFFF)
         }
         LiquidGlassVariant.ClearGlass -> if (isDark) {
-            Color.White.copy(alpha = 0.05f) // Pure transparent glass, zero dark fill
+            if (isApi31Plus) Color.White.copy(alpha = 0.055f) else Color(0x731C1C22)
         } else {
-            Color.White.copy(alpha = 0.18f)
+            if (isApi31Plus) Color.White.copy(alpha = 0.20f) else Color(0xCCFFFFFF)
         }
     }
 
-    // Border Colors
-    val borderColor = if (variant == LiquidGlassVariant.ClearGlass) {
-        Color.White.copy(alpha = 0.28f)
-    } else if (isDark) {
-        GlassBorderDark
-    } else {
-        GlassBorderLight
-    }
-
-    // Top catch-light specular color
-    val highlightColor = if (variant == LiquidGlassVariant.ClearGlass) {
-        Color.White.copy(alpha = 0.50f)
-    } else if (isDark) {
-        GlassHighlightDark
-    } else {
-        Color(0x80FFFFFF)
-    }
-
-    // Shadow setup
-    val shadowElevation = when (variant) {
-        LiquidGlassVariant.Dock -> 14.dp
-        LiquidGlassVariant.Button -> 8.dp
-        LiquidGlassVariant.ActivePill -> 4.dp
-        LiquidGlassVariant.Card -> 20.dp
-        LiquidGlassVariant.ClearGlass -> 0.dp // No shadow blocking the vibrant halos below
-    }
-
-    val shadowModifier = if (variant != LiquidGlassVariant.ActivePill && variant != LiquidGlassVariant.ClearGlass) {
-        Modifier.shadow(
-            elevation = shadowElevation,
-            shape = shape,
-            spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.12f),
-            ambientColor = Color.Transparent
-        )
-    } else {
-        Modifier
-    }
-
+    // Haze live backdrop blur with pure transparent background so colors are never greyed out
     val hazeModifier = if (hazeState != null && isApi31Plus) {
+        val subtleTint = when (variant) {
+            LiquidGlassVariant.Card -> if (isDark) Color(0x26000000) else Color(0x38FFFFFF)
+            else -> if (isDark) Color.White.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.14f)
+        }
         Modifier.hazeChild(
             state = hazeState,
             style = HazeStyle(
-                backgroundColor = if (variant == LiquidGlassVariant.ClearGlass) Color.Transparent else if (isDark) Color(0xFF07080B) else Color(0xFFF8F9FA),
-                tint = null,
+                backgroundColor = Color.Transparent,
+                tint = HazeTint(subtleTint),
                 blurRadius = blurRadius
             )
         )
@@ -137,45 +108,108 @@ fun LiquidGlassSurface(
         Modifier
     }
 
+    // Crisp Fresnel specular edge gradient (45-deg light source: bright top-left + opposite bounce)
+    val rimAlphaHigh = if (isDark) 0.58f else 0.85f
+    val rimAlphaMid = if (isDark) 0.14f else 0.26f
+    val rimAlphaBounce = if (isDark) 0.34f else 0.52f
+
     Box(
         modifier = modifier
-            .then(shadowModifier)
             .clip(shape)
             .then(hazeModifier)
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        baseColor.copy(alpha = (baseColor.alpha * 1.2f).coerceAtMost(1f)),
-                        baseColor,
-                        baseColor.copy(alpha = (baseColor.alpha * 0.85f).coerceAtMost(1f))
+                        baseColor.copy(alpha = (baseColor.alpha * 1.45f).coerceAtMost(0.95f)),
+                        baseColor.copy(alpha = (baseColor.alpha * 0.72f).coerceAtMost(0.95f)),
+                        baseColor.copy(alpha = (baseColor.alpha * 1.15f).coerceAtMost(0.95f))
                     )
                 ),
                 shape = shape
             )
-            .drawBehind {
-                if (showTopHighlight) {
+            .drawWithContent {
+                val outline = shape.createOutline(size, layoutDirection, this)
+
+                // 1. Subtle convex optical lens sheen (bright glass crown + caustic bottom bounce)
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.36f),
+                        0.28f to Color.Transparent,
+                        0.76f to Color.Transparent,
+                        1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.20f)
+                    )
+                )
+
+                // 2. Chromatic Dispersion Inner Bezel (visible RGB light refraction along glass edge)
+                if (showChromaticRefraction) {
+                    val dispAlpha = if (isDark) 0.34f else 0.28f
+                    drawOutline(
+                        outline = outline,
+                        brush = Brush.sweepGradient(
+                            0.00f to DispersionCyan.copy(alpha = dispAlpha),
+                            0.18f to Color.White.copy(alpha = dispAlpha * 0.45f),
+                            0.34f to DispersionRose.copy(alpha = dispAlpha * 0.88f),
+                            0.52f to DispersionAmber.copy(alpha = dispAlpha * 0.72f),
+                            0.70f to Color.White.copy(alpha = dispAlpha * 0.40f),
+                            0.86f to DispersionViolet.copy(alpha = dispAlpha * 0.90f),
+                            1.00f to DispersionCyan.copy(alpha = dispAlpha)
+                        ),
+                        style = Stroke(width = (borderWidth + 1.1.dp).toPx())
+                    )
+                }
+
+                // 3. Draw child content cleanly inside the refractive glass
+                drawContent()
+
+                // 4. Internal Press Flash Light (GLOW / LIGHT from liquidglass engine)
+                if (pressLightStrength > 0.005f) {
+                    val center = if (pressLightOrigin != Offset.Unspecified) {
+                        pressLightOrigin
+                    } else {
+                        Offset(size.width / 2f, size.height / 2f)
+                    }
+                    val radius = (maxOf(size.width, size.height) * (0.85f + (1f - pressLightStrength) * 0.45f))
+                        .coerceAtLeast(1f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to Color.White.copy(alpha = (0.42f * pressLightStrength).coerceIn(0f, 0.55f)),
+                            0.45f to Color.White.copy(alpha = (0.16f * pressLightStrength).coerceIn(0f, 0.25f)),
+                            1.0f to Color.Transparent,
+                            center = center,
+                            radius = radius
+                        ),
+                        radius = radius,
+                        center = center,
+                        blendMode = BlendMode.Plus
+                    )
+                }
+
+                // 5. Sharp Top Specular Meniscus Catch-Light
+                if (showTopHighlight && size.width > 12f) {
                     val strokeW = 1.dp.toPx()
-                    // Top physical specular highlight line
                     drawLine(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                highlightColor,
+                                Color.White.copy(alpha = if (isDark) 0.55f else 0.82f),
                                 Color.Transparent
                             )
                         ),
-                        start = Offset(size.width * 0.12f, strokeW),
-                        end = Offset(size.width * 0.88f, strokeW),
+                        start = Offset(size.width * 0.14f, strokeW * 0.8f),
+                        end = Offset(size.width * 0.86f, strokeW * 0.8f),
                         strokeWidth = strokeW
                     )
                 }
             }
             .border(
                 width = borderWidth,
-                brush = Brush.verticalGradient(
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        borderColor.copy(alpha = (borderColor.alpha * 1.3f).coerceAtMost(1f)),
-                        borderColor.copy(alpha = (borderColor.alpha * 0.6f).coerceAtMost(1f))
+                        Color.White.copy(alpha = rimAlphaHigh),
+                        Color.White.copy(alpha = rimAlphaMid),
+                        Color.White.copy(alpha = rimAlphaMid * 0.6f),
+                        Color.White.copy(alpha = rimAlphaBounce)
                     )
                 ),
                 shape = shape
