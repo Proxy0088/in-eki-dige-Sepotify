@@ -419,11 +419,12 @@ fun MainAppScreen(
             .background(if (isDarkTheme) BackgroundDark else BackgroundLight)
     ) {
         // ── Single Permanent Full-Screen Haze Source ──
-        // Placing haze here ensures that tab transitions, scrolling, or modal opens NEVER unregister or freeze blur!
+        // Background MUST sit inside `.haze(...)` so text outside cards & page canvas have alpha=1.0 for refraction!
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .haze(state = rootHazeState)
+                .background(if (isDarkTheme) BackgroundDark else BackgroundLight)
         ) {
             AnimatedContent(
                 targetState = activeTab,

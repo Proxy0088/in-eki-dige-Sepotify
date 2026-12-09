@@ -133,7 +133,8 @@ half4 main(float2 fragCoord) {
     half4 colG = content.eval(uvG);
     half4 colB = content.eval(uvB);
 
-    half4 refracted = half4(colR.r, colG.g, colB.b, colG.a);
+    half outA = max(colG.a, max(colR.a, colB.a));
+    half4 refracted = half4(colR.r, colG.g, colB.b, outA);
 
     float specTop = clamp(dot(-n, float2(0.0, 1.0)), 0.0, 1.0);
     float fresnel = pow(rimT, 2.4);
