@@ -39,6 +39,7 @@ data class SpiderVpnState(
     val accountEmail: String = "",
     val challengeId: String? = null,
     val challengePrompt: String? = null,
+    val captchaImageBase64: String? = null,
     val errorMessage: String? = null,
     val isSigningIn: Boolean = false
 )
@@ -206,16 +207,28 @@ object SpiderVpnManager {
                     isSigningIn = false,
                     challengeId = null,
                     challengePrompt = null,
+                    captchaImageBase64 = null,
                     errorMessage = null
                 )
                 startAndConnect(autoConnect = true)
                 return
             }
-            if (step.contains("code") || step.contains("otp") || step.contains("verify") || step.contains("totp") || step.contains("answer")) {
+            if (step == "failed" || step == "cancelled") {
+                _state.value = _state.value.copy(
+                    isSigningIn = false,
+                    challengeId = null,
+                    challengePrompt = null,
+                    captchaImageBase64 = null,
+                    errorMessage = current.optString("error").ifBlank { current.optString("message").ifBlank { "Sign-in failed" } }
+                )
+                return
+            }
+            if (step.startsWith("need_") || step.contains("code") || step.contains("otp") || step.contains("verify") || step.contains("totp") || step.contains("captcha")) {
                 _state.value = _state.value.copy(
                     isSigningIn = false,
                     challengeId = id,
                     challengePrompt = current.optString("message").ifBlank { "Enter verification code" },
+                    captchaImageBase64 = current.optString("captcha").ifBlank { null },
                     errorMessage = null
                 )
                 return
@@ -229,7 +242,8 @@ object SpiderVpnManager {
         _state.value = _state.value.copy(
             isSigningIn = false,
             challengeId = id.ifBlank { null },
-            challengePrompt = finalMsg.ifBlank { null }
+            challengePrompt = finalMsg.ifBlank { null },
+            captchaImageBase64 = current.optString("captcha").ifBlank { null }
         )
     }
 

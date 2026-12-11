@@ -1,11 +1,14 @@
 package com.music.app.features.settings
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +53,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -411,6 +417,27 @@ fun SettingsModal(
                                     fontSize = 12.sp,
                                     color = colors.textSecondary
                                 )
+                                val captchaBitmap = remember(vpnState.captchaImageBase64) {
+                                    val raw = vpnState.captchaImageBase64 ?: return@remember null
+                                    runCatching {
+                                        val clean = raw.substringAfter("base64,", raw)
+                                        val bytes = Base64.decode(clean, Base64.DEFAULT)
+                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                    }.getOrNull()
+                                }
+                                if (captchaBitmap != null) {
+                                    Image(
+                                        bitmap = captchaBitmap,
+                                        contentDescription = "Captcha",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(84.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White)
+                                            .padding(6.dp)
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -418,7 +445,7 @@ fun SettingsModal(
                                         .background(colors.surfaceCard)
                                         .padding(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
-                                    if (fxOtp.isEmpty()) Text("Verification code", fontSize = 13.sp, color = colors.textMuted)
+                                    if (fxOtp.isEmpty()) Text(if (captchaBitmap != null) "Type captcha characters" else "Verification code", fontSize = 13.sp, color = colors.textMuted)
                                     BasicTextField(
                                         value = fxOtp,
                                         onValueChange = { fxOtp = it },
