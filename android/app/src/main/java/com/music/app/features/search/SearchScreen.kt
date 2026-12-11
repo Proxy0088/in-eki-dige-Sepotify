@@ -513,157 +513,55 @@ fun SearchScreen(
                     }
                 }
 
-                // Browse Categories: Rich Chromatic Apple Music Tiles on Online/IR Net, compact pills on Local
-                if (searchMode != SearchMode.LOCAL) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column {
-                            Text(
-                                text = strings.browseGenresEyebrow,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textSecondary,
-                                letterSpacing = 0.7.sp
-                            )
-                            Text(
-                                text = strings.browseGenresTitle,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                                letterSpacing = (-0.25).sp
-                            )
-                        }
+                // Horizontal Genre Filter Chips (Stitch Apple Music Search)
+                LazyRow(
+                    state = chipsListState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalFadingEdge(chipsListState, fadeWidth = 20.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(CATEGORY_CHIPS) { cat ->
+                        val isSelected = selectedCategory == cat
+                        val bg by animateColorAsState(
+                            targetValue = if (isSelected) colors.accessibleRed else colors.surfaceCard,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                            label = "chip_bg"
+                        )
+                        val border by animateColorAsState(
+                            targetValue = if (isSelected) colors.accessibleRed else colors.borderSubtle,
+                            animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
+                            label = "chip_border"
+                        )
 
-                        LazyRow(
-                            state = chipsListState,
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalFadingEdge(chipsListState, fadeWidth = 24.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .tactileClickable(pressedScale = 0.94f) {
+                                    selectedCategory = if (selectedCategory == cat) "All" else cat
+                                }
+                                .clip(CircleShape)
+                                .background(bg)
+                                .border(0.75.dp, border, CircleShape)
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) {
-                            items(CATEGORY_CHIPS) { cat ->
-                                val isSelected = selectedCategory == cat
-                                val isFa = LocalAppLanguage.current == AppLanguage.FA
-                                val chipDisplay = if (!isFa) cat else when (cat) {
-                                    "All" -> "همه"
-                                    "Ambient" -> "امبینت"
-                                    "Electronic" -> "الکترونیک"
-                                    "Pop" -> "پاپ"
-                                    "Rock" -> "راک"
-                                    "Classical" -> "کلاسیک"
-                                    "Lo-Fi" -> "لو-فای"
-                                    else -> cat
-                                }
-                                val tileBrush = when (cat) {
-                                    "All" -> Brush.radialGradient(
-                                        colors = listOf(AccentAppleRed, GradientCrimson, GradientMagenta, GradientAubergine),
-                                        center = Offset(40f, 30f),
-                                        radius = 280f
-                                    )
-                                    "Ambient" -> Brush.linearGradient(listOf(SurfaceNearBlack, GradientAubergine))
-                                    "Electronic" -> Brush.linearGradient(listOf(GradientAubergine, GradientMagenta))
-                                    "Pop" -> Brush.linearGradient(listOf(GradientPink, AccentAppleRed))
-                                    "Rock" -> Brush.linearGradient(listOf(GradientCrimson, Color(0xFF1D1D1F)))
-                                    "Classical" -> Brush.linearGradient(listOf(Color(0xFF1D1D1F), Color(0xFF4A4A50)))
-                                    else -> Brush.linearGradient(listOf(GradientCoral, GradientRose))
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .width(126.dp)
-                                        .height(68.dp)
-                                        .tactileClickable(pressedScale = 0.94f) {
-                                            selectedCategory = if (selectedCategory == cat) "All" else cat
-                                        }
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(tileBrush)
-                                        .border(
-                                            width = if (isSelected) 2.dp else 0.75.dp,
-                                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.18f),
-                                            shape = RoundedCornerShape(14.dp)
-                                        )
-                                        .padding(12.dp)
-                                ) {
-                                    if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = Color(0xFF1D1D1F),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = chipDisplay,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        letterSpacing = (-0.2).sp,
-                                        modifier = Modifier.align(Alignment.BottomStart)
-                                    )
-                                }
+                            val isFa = LocalAppLanguage.current == AppLanguage.FA
+                            val chipDisplay = if (!isFa) cat else when (cat) {
+                                "All" -> "همه"
+                                "Ambient" -> "امبینت"
+                                "Electronic" -> "الکترونیک"
+                                "Pop" -> "پاپ"
+                                "Rock" -> "راک"
+                                "Classical" -> "کلاسیک"
+                                "Lo-Fi" -> "لو-فای"
+                                else -> cat
                             }
-                        }
-                    }
-                } else {
-                    LazyRow(
-                        state = chipsListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalFadingEdge(chipsListState, fadeWidth = 24.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(CATEGORY_CHIPS) { cat ->
-                            val isSelected = selectedCategory == cat
-                            val bg by animateColorAsState(
-                                targetValue = if (isSelected) colors.actionBlue else colors.surfaceCard,
-                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-                                label = "chip_bg"
+                            Text(
+                                text = chipDisplay,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else colors.textPrimary
                             )
-                            val border by animateColorAsState(
-                                targetValue = if (isSelected) colors.actionBlue else colors.borderSubtle,
-                                animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-                                label = "chip_border"
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .tactileClickable(pressedScale = 0.94f) {
-                                        selectedCategory = if (selectedCategory == cat) "All" else cat
-                                    }
-                                    .clip(CircleShape)
-                                    .background(bg)
-                                    .border(1.dp, border, CircleShape)
-                                    .padding(horizontal = 14.dp, vertical = 7.dp)
-                            ) {
-                                val isFa = LocalAppLanguage.current == AppLanguage.FA
-                                val chipDisplay = if (!isFa) cat else when (cat) {
-                                    "All" -> "همه"
-                                    "Ambient" -> "امبینت"
-                                    "Electronic" -> "الکترونیک"
-                                    "Pop" -> "پاپ"
-                                    "Rock" -> "راک"
-                                    "Classical" -> "کلاسیک"
-                                    "Lo-Fi" -> "لو-فای"
-                                    else -> cat
-                                }
-                                Text(
-                                    text = chipDisplay,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) Color.White else colors.textSecondary
-                                )
-                            }
                         }
                     }
                 }
