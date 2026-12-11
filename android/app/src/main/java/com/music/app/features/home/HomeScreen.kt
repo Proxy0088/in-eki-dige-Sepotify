@@ -11,9 +11,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,6 +104,7 @@ import com.music.app.core.designsystem.components.GlassDropdownMenu
 import com.music.app.core.designsystem.components.GlassMenuItem
 import com.music.app.core.designsystem.components.MusicRow
 import com.music.app.core.designsystem.components.ShimmerAuroraBackground
+import com.music.app.core.designsystem.components.rememberGlassMenuState
 import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AccentAppleRed
 import com.music.app.core.designsystem.theme.AccentGold
@@ -130,6 +133,7 @@ data class ArtistSummary(
     val playCount: Int = 0
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     tracks: List<Track>,
@@ -1218,6 +1222,15 @@ fun HomeScreen(
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center
                                     )
+                                    if (artist.playCount > 0) {
+                                        Text(
+                                            text = strings.playsUnit(artist.playCount),
+                                            fontSize = 10.5.sp,
+                                            color = colors.textSecondary,
+                                            maxLines = 1,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1261,12 +1274,13 @@ fun HomeScreen(
                     }
 
                     Box {
+                        val sortMenuState = rememberGlassMenuState()
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(colors.surfaceCard)
                                 .border(0.5.dp, colors.borderSubtle, CircleShape)
-                                .clickable { showSortMenu = true }
+                                .clickable { sortMenuState.toggle() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1286,18 +1300,18 @@ fun HomeScreen(
                         }
 
                         GlassDropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
+                            expanded = sortMenuState.expanded,
+                            onDismissRequest = { sortMenuState.dismiss() }
                         ) {
                             GlassMenuItem(
                                 text = strings.sortRecent,
                                 isSelected = sortMode == "recent",
-                                onClick = { sortMode = "recent"; showSortMenu = false }
+                                onClick = { sortMode = "recent"; sortMenuState.dismiss() }
                             )
                             GlassMenuItem(
                                 text = strings.sortLongestDuration,
                                 isSelected = sortMode == "popular",
-                                onClick = { sortMode = "popular"; showSortMenu = false }
+                                onClick = { sortMode = "popular"; sortMenuState.dismiss() }
                             )
                         }
                     }
@@ -1332,18 +1346,80 @@ fun HomeScreen(
                     }
                 }
             } else {
-                items(filteredRecentTracks, key = { "recent-${it.id}" }, contentType = { "music_row" }) { track ->
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        MusicRow(
-                            track = track,
-                            isPlaying = isPlaying,
-                            isCurrent = currentTrack?.id == track.id,
-                            onPlay = onPlayTrack,
-                            onToggleLike = { onAddToPlaylist?.invoke(it) ?: onToggleLike(it) },
-                            onToggleDownload = onToggleDownload,
-                            onMoreClick = onAddToPlaylist,
-                            modifier = Modifier.animateItem()
-                        )
+                val recentRows = filteredRecentTracks.take(6).chunked(2)
+                items(recentRows, key = { row -> "recent-row-${row.first().id}" }) { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { track ->
+                            val isCurrent = currentTrack?.id == track.id
+                            val tileShape = RoundedCornerShape(14.dp)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(tileShape)
+                                    .background(colors.surfaceCard)
+                                    .border(
+                                        0.75.dp,
+                                        if (isCurrent) colors.accentPrimary.copy(alpha = 0.5f) else colors.borderSubtle,
+                                        tileShape
+                                    )
+                                    .combinedClickable(
+                                        onClick = { onPlayTrack(track) },
+                                        onLongClick = { onAddToPlaylist?.invoke(track) }
+                                    )
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Brush.linearGradient(track.gradientColors)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!track.coverUrl.isNullOrEmpty()) {
+                                        AsyncImage(
+                                            model = track.coverUrl,
+                                            contentDescription = track.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.MusicNote,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.title,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isCurrent) colors.accentPrimary else colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = track.artist,
+                                        fontSize = 11.sp,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

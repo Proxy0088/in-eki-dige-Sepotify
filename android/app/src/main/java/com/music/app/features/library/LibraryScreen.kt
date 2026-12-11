@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
@@ -88,6 +90,7 @@ import coil.compose.AsyncImage
 import com.music.app.core.designsystem.components.GlassDropdownMenu
 import com.music.app.core.designsystem.components.GlassMenuDivider
 import com.music.app.core.designsystem.components.GlassMenuItem
+import com.music.app.core.designsystem.components.rememberGlassMenuState
 import com.music.app.core.designsystem.components.MusicRow
 import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AccentAppleRed
@@ -274,7 +277,7 @@ fun LibraryScreen(
                                         modifier = Modifier
                                             .tactileClickable(pressedScale = 0.95f) { showCreateDialog = true }
                                             .clip(CircleShape)
-                                            .background(colors.actionBlue)
+                                            .background(colors.accessibleBlue)
                                             .padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -294,10 +297,11 @@ fun LibraryScreen(
                                     }
 
                                     Box {
+                                        val libSortMenuState = rememberGlassMenuState()
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
-                                                .tactileClickable(pressedScale = 0.94f) { showSortMenu = true }
+                                                .tactileClickable(pressedScale = 0.94f) { libSortMenuState.toggle() }
                                                 .clip(CircleShape)
                                                 .background(Color.White.copy(alpha = 0.14f))
                                                 .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
@@ -312,23 +316,23 @@ fun LibraryScreen(
                                         }
 
                                         GlassDropdownMenu(
-                                            expanded = showSortMenu,
-                                            onDismissRequest = { showSortMenu = false }
+                                            expanded = libSortMenuState.expanded,
+                                            onDismissRequest = { libSortMenuState.dismiss() }
                                         ) {
                                             GlassMenuItem(
                                                 text = strings.sortDefault,
                                                 isSelected = sortOption == "default",
-                                                onClick = { sortOption = "default"; showSortMenu = false }
+                                                onClick = { sortOption = "default"; libSortMenuState.dismiss() }
                                             )
                                             GlassMenuItem(
                                                 text = strings.sortNameAZ,
                                                 isSelected = sortOption == "name",
-                                                onClick = { sortOption = "name"; showSortMenu = false }
+                                                onClick = { sortOption = "name"; libSortMenuState.dismiss() }
                                             )
                                             GlassMenuItem(
                                                 text = strings.sortTrackCount,
                                                 isSelected = sortOption == "count",
-                                                onClick = { sortOption = "count"; showSortMenu = false }
+                                                onClick = { sortOption = "count"; libSortMenuState.dismiss() }
                                             )
                                         }
                                     }
@@ -337,77 +341,52 @@ fun LibraryScreen(
                         }
                     }
 
-                    // 2-Column Pinned Highlights inside Parchment Band (`apple-music.design.md`)
+                    // 2-Column Quick Access Gradient Cards (Stitch Apple Music Library)
                     item(key = "pinned_highlights") {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (colors.isDark) Color(0xFF0A0A0C) else Color(0xFFF5F5F7))
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             pinnedCollections.forEach { col ->
                                 val colTracks = getTracksForCollection(col)
-                                val accent = if (col.isLiked) colors.accentPrimary else colors.accentMintText
-                                val cardShape = RoundedCornerShape(10.dp)
-                                val cardBg = if (colors.isDark) Color(0xFF1D1D1F) else Color.White
+                                val cardShape = RoundedCornerShape(22.dp)
+                                val cardGradient = if (col.isLiked) {
+                                    Brush.linearGradient(listOf(Color(0xFF410006), Color(0xFFC40023)))
+                                } else {
+                                    Brush.linearGradient(listOf(Color(0xFF001B3E), Color(0xFF005AB3)))
+                                }
 
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .height(114.dp)
                                         .tactileClickable(pressedScale = 0.96f) { selectedCollection = col }
                                         .clip(cardShape)
-                                        .background(cardBg)
-                                        .border(1.dp, colors.borderSubtle, cardShape)
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .background(cardGradient)
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = if (col.isLiked) strings.curatedEyebrow else strings.offlineEyebrow,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.textSecondary,
-                                            letterSpacing = 0.5.sp
-                                        )
-                                        Icon(
-                                            imageVector = if (col.isLiked) Icons.Default.Favorite else Icons.Default.Download,
-                                            contentDescription = col.name,
-                                            tint = accent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = if (col.isLiked) Icons.Default.Favorite else Icons.Default.Download,
+                                        contentDescription = col.name,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
 
-                                    Text(
-                                        text = col.name,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textPrimary,
-                                        letterSpacing = (-0.2).sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = strings.tracksCount(colTracks.size),
-                                        fontSize = 12.sp,
-                                        color = colors.textSecondary
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .border(1.dp, colors.actionBlue, CircleShape)
-                                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
+                                    Column {
                                         Text(
-                                            text = strings.openLabel,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.actionBlue
+                                            text = col.name,
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            letterSpacing = (-0.2).sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = strings.tracksCount(colTracks.size),
+                                            fontSize = 12.sp,
+                                            color = Color.White.copy(alpha = 0.82f)
                                         )
                                     }
                                 }
@@ -470,7 +449,7 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .tactileClickable(pressedScale = 0.96f) { showCreateDialog = true }
                                         .clip(CircleShape)
-                                        .background(colors.actionBlue)
+                                        .background(colors.accessibleBlue)
                                         .padding(horizontal = 20.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -491,138 +470,146 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        // Custom Playlist Cards with Long-Press Dropdown
-                        items(customCollections, key = { it.id }) { col ->
-                        val colTracks = getTracksForCollection(col)
-                        val firstCover = colTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl
-                        val cardShape = RoundedCornerShape(10.dp)
-                        val isMenuOpen = dropdownTargetCol?.id == col.id
-
-                        Box {
+                        // 2-Column Square Playlist Grid (Stitch Apple Music Library)
+                        val playlistRows = customCollections.chunked(2)
+                        items(playlistRows, key = { row -> "pl-row-${row.first().id}" }) { pair ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(82.dp)
-                                    .clip(cardShape)
-                                    .background(if (isMenuOpen) colors.surfaceSubtle else if (colors.isDark) Color(0xFF1D1D1F) else Color.White)
-                                    .border(
-                                        1.dp,
-                                        if (isMenuOpen) colors.actionBlue.copy(alpha = 0.65f) else colors.borderSubtle,
-                                        cardShape
-                                    )
-                                    .combinedClickable(
-                                        onClick = { selectedCollection = col },
-                                        onLongClick = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            dropdownTargetCol = col
-                                        }
-                                    )
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(GradientPink, AccentAppleRed, GradientAubergine)
+                                pair.forEach { col ->
+                                    val colTracks = getTracksForCollection(col)
+                                    val firstCover = colTracks.firstOrNull { !it.coverUrl.isNullOrEmpty() }?.coverUrl
+                                    val cardShape = RoundedCornerShape(20.dp)
+                                    val isMenuOpen = dropdownTargetCol?.id == col.id
+
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(cardShape)
+                                                .background(if (isMenuOpen) colors.surfaceSubtle else colors.surfaceCard)
+                                                .border(
+                                                    1.dp,
+                                                    if (isMenuOpen) colors.actionBlue.copy(alpha = 0.65f) else colors.borderSubtle,
+                                                    cardShape
                                                 )
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (!firstCover.isNullOrEmpty()) {
-                                            AsyncImage(
-                                                model = firstCover,
-                                                contentDescription = col.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
+                                                .combinedClickable(
+                                                    onClick = { selectedCollection = col },
+                                                    onLongClick = {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        dropdownTargetCol = col
+                                                    }
+                                                )
+                                                .padding(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1f)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            listOf(GradientPink, AccentAppleRed, GradientAubergine)
+                                                        )
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (!firstCover.isNullOrEmpty()) {
+                                                    AsyncImage(
+                                                        model = firstCover,
+                                                        contentDescription = col.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Default.MusicNote,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(30.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = col.name,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = colors.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = strings.tracksCount(colTracks.size),
+                                                        fontSize = 11.5.sp,
+                                                        color = colors.textSecondary
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        dropdownTargetCol = if (isMenuOpen) null else col
+                                                    },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.MoreHoriz,
+                                                        contentDescription = strings.more,
+                                                        tint = colors.textSecondary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        GlassDropdownMenu(
+                                            expanded = isMenuOpen,
+                                            onDismissRequest = { dropdownTargetCol = null }
+                                        ) {
+                                            GlassMenuItem(
+                                                text = strings.rename,
+                                                icon = Icons.Outlined.Edit,
+                                                onClick = {
+                                                    dropdownTargetCol = null
+                                                    renameInput = col.name
+                                                    renameTargetCol = col
+                                                }
                                             )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Default.MusicNote,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp)
+                                            GlassMenuItem(
+                                                text = strings.share,
+                                                icon = Icons.Outlined.Share,
+                                                onClick = {
+                                                    dropdownTargetCol = null
+                                                    showSharePopup = true
+                                                }
+                                            )
+                                            GlassMenuDivider()
+                                            GlassMenuItem(
+                                                text = strings.delete,
+                                                icon = Icons.Outlined.DeleteOutline,
+                                                isDestructive = true,
+                                                onClick = {
+                                                    dropdownTargetCol = null
+                                                    deleteTargetCol = col
+                                                }
                                             )
                                         }
-                                    }
-
-                                    Spacer(modifier = Modifier.width(14.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = strings.playlistEyebrow,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.textSecondary,
-                                            letterSpacing = 0.6.sp
-                                        )
-                                        Text(
-                                            text = col.name,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.textPrimary,
-                                            letterSpacing = (-0.2).sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = strings.tracksCount(colTracks.size),
-                                            fontSize = 12.sp,
-                                            color = colors.textSecondary
-                                        )
                                     }
                                 }
-
-                                Icon(
-                                    imageVector = Icons.Default.ChevronRight,
-                                    contentDescription = strings.openDesc,
-                                    tint = colors.actionBlue,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            // Styled Dropdown Menu (ui-ux-pro-max + unslop)
-                            GlassDropdownMenu(
-                                expanded = isMenuOpen,
-                                onDismissRequest = { dropdownTargetCol = null }
-                            ) {
-                                GlassMenuItem(
-                                    text = strings.rename,
-                                    icon = Icons.Outlined.Edit,
-                                    onClick = {
-                                        dropdownTargetCol = null
-                                        renameInput = col.name
-                                        renameTargetCol = col
-                                    }
-                                )
-                                GlassMenuItem(
-                                    text = strings.share,
-                                    icon = Icons.Outlined.Share,
-                                    onClick = {
-                                        dropdownTargetCol = null
-                                        showSharePopup = true
-                                    }
-                                )
-                                GlassMenuDivider()
-                                GlassMenuItem(
-                                    text = strings.delete,
-                                    icon = Icons.Outlined.DeleteOutline,
-                                    isDestructive = true,
-                                    onClick = {
-                                        dropdownTargetCol = null
-                                        deleteTargetCol = col
-                                    }
-                                )
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
-                    }
                     }
                 }
             } else {

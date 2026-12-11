@@ -132,11 +132,11 @@ fun WhenPlayingWidget(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Compact Square Artwork
+                // Circular Artwork (Stitch Apple Music Pill)
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .size(40.dp)
+                        .clip(CircleShape)
                         .background(
                             brush = Brush.linearGradient(currentTrack.gradientColors)
                         ),
