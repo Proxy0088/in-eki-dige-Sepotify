@@ -602,6 +602,7 @@ fun MainAppScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             val strings = LocalAppStrings.current
+            val currentLang = LocalAppLanguage.current
             TopCapsule(
                 title = when (activeTab) {
                     NavTab.HOME -> strings.navHome
@@ -612,7 +613,12 @@ fun MainAppScreen(
                 onProfileClick = { showSocialModal = true },
                 onReplayClick = if (activeTab == NavTab.HOME) {
                     { showReplayModal = true }
-                } else null
+                } else null,
+                onToggleTheme = { onToggleTheme(!isDarkTheme) },
+                onToggleLanguage = {
+                    val nextLang = if (currentLang == AppLanguage.FA) AppLanguage.EN else AppLanguage.FA
+                    scope.launch { prefsRepo.setAppLanguage(nextLang.code) }
+                }
             )
         }
 

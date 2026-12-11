@@ -1,14 +1,9 @@
 package com.music.app.core.designsystem.components
 
-import android.os.Build
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,32 +17,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.app.core.designsystem.localization.AppLanguage
+import com.music.app.core.designsystem.localization.LocalAppLanguage
 import com.music.app.core.designsystem.localization.LocalAppStrings
+import com.music.app.core.designsystem.theme.AccentAppleRed
+import com.music.app.core.designsystem.theme.LocalIsDarkTheme
 import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import com.music.app.core.designsystem.theme.UbuntuFontFamily
-import dev.chrisbanes.haze.HazeProgressive
+import com.music.app.core.designsystem.theme.tactileClickable
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeChild
 
 /**
- * Apple Music iOS 26 editorial large header with progressive top blur fade,
- * optional Replay stats trigger pill, and circular monogram avatar button.
+ * Stitch Apple Music iOS 26 Floating Liquid Glass Top Capsule Header:
+ * - Full-pill translucent optical glass capsule floating at top
+ * - Left: Apple Music Red indicator dot + bold page title (tap for profile/settings)
+ * - Right: optional Replay shortcut, FA/EN language pill, and Light/Dark theme icon button
  */
 @Composable
 fun TopCapsule(
@@ -55,136 +52,128 @@ fun TopCapsule(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     onProfileClick: () -> Unit = {},
-    onReplayClick: (() -> Unit)? = null
+    onReplayClick: (() -> Unit)? = null,
+    onToggleTheme: (() -> Unit)? = null,
+    onToggleLanguage: (() -> Unit)? = null
 ) {
     val colors = LocalSepotifyColors.current
     val strings = LocalAppStrings.current
-    val isApi31Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    val headerBlurModifier = if (hazeState != null && isApi31Plus) {
-        Modifier.hazeChild(state = hazeState) {
-            style = HazeStyle(
-                backgroundColor = colors.background,
-                tint = HazeTint(colors.background.copy(alpha = 0.78f)),
-                blurRadius = 18.dp
-            )
-            progressive = HazeProgressive.verticalGradient(
-                startIntensity = 1f,
-                endIntensity = 0f
-            )
-        }
-    } else {
-        Modifier.background(
-            Brush.verticalGradient(
-                0f to colors.background.copy(alpha = 0.96f),
-                0.72f to colors.background.copy(alpha = 0.85f),
-                1f to Color.Transparent
-            )
-        )
-    }
+    val isDark = LocalIsDarkTheme.current
+    val currentLang = LocalAppLanguage.current
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(headerBlurModifier)
             .statusBarsPadding()
-            .padding(top = 10.dp, bottom = 14.dp, start = 20.dp, end = 20.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Row(
+        LiquidGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .height(52.dp),
+            hazeState = hazeState,
+            shape = CircleShape,
+            variant = LiquidGlassVariant.Dock,
+            blurRadius = 10.dp,
+            borderWidth = 1.dp,
+            showTopHighlight = true,
+            customBaseColor = if (isDark) Color(0x660E0E12) else Color(0x99FFFFFF)
         ) {
-            Text(
-                text = title.ifEmpty { strings.defaultTopTitle },
-                fontFamily = UbuntuFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 32.sp,
-                color = colors.textPrimary,
-                letterSpacing = (-0.4).sp
-            )
-
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onReplayClick != null) {
-                    val replayInteraction = remember { MutableInteractionSource() }
-                    val replayGlassState = rememberLiquidGlassPressState()
-                    val replayGlowAlpha = rememberLiquidGlassGlowAlpha(replayGlassState.isPressed)
-
-                    LiquidGlassSurface(
+                Row(
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onProfileClick
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .liquidGlassButtonEffect(replayGlassState, pressSwellScale = 1.07f, maxPullDp = 4.dp)
-                            .clickable(
-                                interactionSource = replayInteraction,
-                                indication = null,
-                                onClick = onReplayClick
-                            ),
-                        hazeState = hazeState,
-                        shape = CircleShape,
-                        variant = LiquidGlassVariant.Button,
-                        blurRadius = 2.5.dp,
-                        borderWidth = 1.dp,
-                        showTopHighlight = true,
-                        pressGlowAlpha = replayGlowAlpha,
-                        pressGlowCenter = replayGlassState.pressOffset
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(AccentAppleRed)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = title.ifEmpty { strings.defaultTopTitle },
+                        fontFamily = UbuntuFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = colors.textPrimary,
+                        letterSpacing = (-0.25).sp
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (onReplayClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .tactileClickable(pressedScale = 0.92f) { onReplayClick() }
+                                .clip(CircleShape)
+                                .background(colors.surfaceSubtle.copy(alpha = if (isDark) 0.72f else 0.80f))
+                                .border(0.75.dp, colors.borderSubtle, CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = strings.replayTitle,
-                                tint = colors.accentPrimary,
-                                modifier = Modifier.size(14.dp)
+                                tint = AccentAppleRed,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                        }
+                    }
+
+                    if (onToggleLanguage != null) {
+                        Box(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .tactileClickable(pressedScale = 0.92f) { onToggleLanguage() }
+                                .clip(CircleShape)
+                                .background(colors.surfaceSubtle.copy(alpha = if (isDark) 0.72f else 0.80f))
+                                .border(0.75.dp, colors.borderSubtle, CircleShape)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = strings.replayPill,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = if (currentLang == AppLanguage.FA) "EN" else "FA",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
                         }
                     }
-                }
 
-                // Apple Music style circular monogram avatar button ("SP") with LiquidGlass press physics
-                val profileInteraction = remember { MutableInteractionSource() }
-                val profileGlassState = rememberLiquidGlassPressState()
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .liquidGlassButtonEffect(profileGlassState, pressSwellScale = 1.08f, maxPullDp = 4.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF8E9BB8),
-                                    Color(0xFF6B7AA1)
-                                )
+                    if (onToggleTheme != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .tactileClickable(pressedScale = 0.92f) { onToggleTheme() }
+                                .clip(CircleShape)
+                                .background(colors.surfaceSubtle.copy(alpha = if (isDark) 0.72f else 0.80f))
+                                .border(0.75.dp, colors.borderSubtle, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = "Theme",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(17.dp)
                             )
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                        .clickable(
-                            interactionSource = profileInteraction,
-                            indication = null,
-                            onClick = onProfileClick
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "SP",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        letterSpacing = 0.3.sp
-                    )
+                        }
+                    }
                 }
             }
         }

@@ -302,7 +302,7 @@ fun SearchScreen(
         // ── 1. Search Input + Mode Switcher ──
         item(key = "search_controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val capsuleShape = RoundedCornerShape(10.dp)
+                val capsuleShape = CircleShape
                 val inputBorder by animateColorAsState(
                     targetValue = if (query.isNotEmpty()) colors.accentPrimary.copy(alpha = 0.55f) else colors.borderSubtle,
                     animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
@@ -312,11 +312,11 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(50.dp)
                         .clip(capsuleShape)
                         .background(colors.surfaceCard)
                         .border(1.dp, inputBorder, capsuleShape)
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -417,7 +417,10 @@ fun SearchScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.surfaceCard)
+                            .border(0.75.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
