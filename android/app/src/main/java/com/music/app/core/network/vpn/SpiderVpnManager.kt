@@ -188,20 +188,32 @@ object SpiderVpnManager {
         }
     }
 
+    fun cancelSignIn() {
+        val cid = _state.value.challengeId
+        _state.value = _state.value.copy(
+            isSigningIn = false,
+            challengeId = null,
+            challengePrompt = null,
+            captchaImageBase64 = null,
+            errorMessage = null
+        )
+        if (!cid.isNullOrBlank()) {
+            scope.launch {
+                runCatching { apiRequest("DELETE", "/api/signin/$cid", null) }
+            }
+        }
+    }
+
     private suspend fun handleSignInResponse(initial: JSONObject) {
         var current = initial
         val id = current.optString("id")
-        // Poll briefly while step transitions through password check
-        repeat(15) {
+        // Poll up to ~60s while Mozilla processes login / challenge steps
+        repeat(90) {
             val step = current.optString("step").lowercase()
-            val err = current.optString("error")
-            if (err.isNotEmpty()) {
-                _state.value = _state.value.copy(
-                    isSigningIn = false,
-                    errorMessage = err
-                )
-                return
-            }
+            val err = current.optString("error").ifBlank { null }
+            val captcha = current.optString("captcha").ifBlank { null }
+            val msg = current.optString("message").ifBlank { null }
+
             if (step == "done" || step == "complete" || current.optString("account_id").isNotEmpty()) {
                 _state.value = _state.value.copy(
                     isSigningIn = false,
@@ -219,7 +231,7 @@ object SpiderVpnManager {
                     challengeId = null,
                     challengePrompt = null,
                     captchaImageBase64 = null,
-                    errorMessage = current.optString("error").ifBlank { current.optString("message").ifBlank { "Sign-in failed" } }
+                    errorMessage = err ?: msg ?: "Sign-in failed"
                 )
                 return
             }
@@ -227,9 +239,16 @@ object SpiderVpnManager {
                 _state.value = _state.value.copy(
                     isSigningIn = false,
                     challengeId = id,
-                    challengePrompt = current.optString("message").ifBlank { "Enter verification code" },
-                    captchaImageBase64 = current.optString("captcha").ifBlank { null },
-                    errorMessage = null
+                    challengePrompt = msg ?: "Enter verification",
+                    captchaImageBase64 = captcha,
+                    errorMessage = err
+                )
+                return
+            }
+            if (err != null && step != "working" && step != "starting") {
+                _state.value = _state.value.copy(
+                    isSigningIn = false,
+                    errorMessage = err
                 )
                 return
             }
@@ -243,7 +262,8 @@ object SpiderVpnManager {
             isSigningIn = false,
             challengeId = id.ifBlank { null },
             challengePrompt = finalMsg.ifBlank { null },
-            captchaImageBase64 = current.optString("captcha").ifBlank { null }
+            captchaImageBase64 = current.optString("captcha").ifBlank { null },
+            errorMessage = current.optString("error").ifBlank { "Timed out waiting for Firefox" }
         )
     }
 

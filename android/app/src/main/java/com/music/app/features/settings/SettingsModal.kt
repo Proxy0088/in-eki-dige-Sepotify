@@ -455,25 +455,58 @@ fun SettingsModal(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(CircleShape)
-                                        .background(colors.accessibleBlue)
-                                        .tactileClickable(pressedScale = 0.97f) {
-                                            if (!vpnState.isSigningIn) {
-                                                SpiderVpnManager.submitVerificationCode(fxOtp)
-                                            }
-                                        }
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                if (!vpnState.errorMessage.isNullOrBlank()) {
                                     Text(
-                                        text = if (vpnState.isSigningIn) "Verifying..." else "Verify Code",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
+                                        text = vpnState.errorMessage!!,
+                                        fontSize = 11.5.sp,
+                                        color = AccentAppleRed
                                     )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(colors.surfaceCard)
+                                            .tactileClickable(pressedScale = 0.97f) {
+                                                fxOtp = ""
+                                                SpiderVpnManager.cancelSignIn()
+                                            }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Cancel",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(2f)
+                                            .clip(CircleShape)
+                                            .background(colors.accessibleBlue)
+                                            .tactileClickable(pressedScale = 0.97f) {
+                                                if (!vpnState.isSigningIn && fxOtp.isNotBlank()) {
+                                                    val code = fxOtp
+                                                    fxOtp = ""
+                                                    SpiderVpnManager.submitVerificationCode(code)
+                                                }
+                                            }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (vpnState.isSigningIn) "Verifying..." else "Verify",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
                                 }
                             }
                         }
