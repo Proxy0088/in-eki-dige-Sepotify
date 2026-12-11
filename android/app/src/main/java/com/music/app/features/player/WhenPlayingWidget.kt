@@ -117,10 +117,10 @@ fun WhenPlayingWidget(
                 ),
             hazeState = hazeState,
             shape = CircleShape,
-            variant = LiquidGlassVariant.Button,
-            blurRadius = 2.5.dp,
+            variant = LiquidGlassVariant.Dock,
+            blurRadius = 10.dp,
             borderWidth = 1.dp,
-            customBaseColor = if (LocalIsDarkTheme.current) Color(0x660B0B0E) else null,
+            customBaseColor = if (LocalIsDarkTheme.current) Color(0x660E0E12) else Color(0x99FFFFFF),
             showTopHighlight = true,
             pressGlowAlpha = pillGlowAlpha,
             pressGlowCenter = pillGlassState.pressOffset

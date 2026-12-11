@@ -64,9 +64,9 @@ fun ShimmerAuroraBackground(
     val blueColor = ActionBlueDark
     val magentaColor = GradientMagenta
 
-    val blob1Base = if (isDark) 0.24f else 0.14f
-    val blob2Base = if (isDark) 0.20f else 0.12f
-    val blob3Base = if (isDark) 0.16f else 0.10f
+    val blob1Base = if (isDark) 0.08f else 0.14f
+    val blob2Base = if (isDark) 0.065f else 0.12f
+    val blob3Base = if (isDark) 0.05f else 0.10f
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
