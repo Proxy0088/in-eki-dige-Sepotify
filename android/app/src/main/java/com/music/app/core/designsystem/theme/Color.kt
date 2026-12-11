@@ -4,14 +4,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-// Core Theme Palettes (Apple Music design.md + iOS 26 Dark & Light)
-val BackgroundDark = Color(0xFF000000)         // surface-black (#000000)
-val BackgroundElevatedDark = Color(0xFF0D161F) // surface-near-black (#0d161f)
-val SurfaceCardDark = Color(0xFF1D1D1F)        // ink (#1d1d1f)
-val SurfaceSubtleDark = Color(0xFF2C2C2E)
+// Core Theme Palettes (Apple Music iOS 18 / iOS 26 Dark & Light)
+val BackgroundDark = Color(0xFF0E0E11)         // dark base (#0E0E11)
+val BackgroundElevatedDark = Color(0xFF141418) // elevated dark
+val SurfaceCardDark = Color(0xFF1C1C21)        // dark elevated card (#1C1C21)
+val SurfaceSubtleDark = Color(0xFF28282F)
 
-val BackgroundLight = Color(0xFFFFFFFF)        // canvas (#ffffff)
-val SurfaceCardLight = Color(0xFFF5F5F7)       // canvas-parchment (#f5f5f7)
+val BackgroundLight = Color(0xFFF5F5F7)        // light base (#F5F5F7)
+val SurfaceCardLight = Color(0xFFFFFFFF)       // light elevated card (#FFFFFF)
 val SurfacePearlLight = Color(0xFFFAFAFC)      // surface-pearl (#fafafc)
 val SurfaceSubtleLight = Color(0xFFE8E8ED)     // surface-cool (#e8e8ed)
 
@@ -46,6 +46,10 @@ val ActionBlueLight = Color(0xFF0066CC)        // primary-action-blue
 val ActionBlueFocus = Color(0xFF0071E3)        // primary-action-blue-focus
 val ActionBlueDark = Color(0xFF0A84FF)
 
+// WCAG 4.5:1+ accessible filled button backgrounds for white text
+val AccessibleRedFill = Color(0xFFC40023)
+val AccessibleBlueFill = Color(0xFF005AB3)
+
 val AccentCoral = AccentAppleRed
 val AccentGold = Color(0xFFFF9F0A)
 val AccentMint = Color(0xFF30D158)
@@ -63,7 +67,7 @@ val BorderSubtleLight = Color(0xFFD2D2D7)      // hairline (#d2d2d7)
 val BorderMediumLight = Color(0xFFB8B8C0)
 
 // Text Ink Colors
-val TextPrimaryDark = Color(0xFFFFFFFF)
+val TextPrimaryDark = Color(0xFFF4F4F8)        // dark primary text (#F4F4F8)
 val TextSecondaryDark = Color(0xFF98989F)
 val TextMutedDark = Color(0xFF86868B)
 
@@ -132,6 +136,8 @@ data class SepotifyColors(
     val accentMint: Color = AccentMint,
     val accentMintText: Color = if (isDark) AccentMintSoft else Color(0xFF059669),
     val actionBlue: Color = if (isDark) ActionBlueDark else ActionBlueLight,
+    val accessibleRed: Color = AccessibleRedFill,
+    val accessibleBlue: Color = AccessibleBlueFill,
     val surfacePearl: Color = if (isDark) BackgroundElevatedDark else SurfacePearlLight
 )
 

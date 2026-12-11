@@ -101,6 +101,7 @@ import coil.request.SuccessResult
 import com.music.app.core.designsystem.components.GlassDropdownMenu
 import com.music.app.core.designsystem.components.GlassMenuItem
 import com.music.app.core.designsystem.components.MusicRow
+import com.music.app.core.designsystem.components.ShimmerAuroraBackground
 import com.music.app.core.designsystem.localization.LocalAppStrings
 import com.music.app.core.designsystem.theme.AccentAppleRed
 import com.music.app.core.designsystem.theme.AccentGold
@@ -1804,6 +1805,7 @@ fun ArtistDetailSheetModal(
                             indication = null
                         ) {}
                 ) {
+                    ShimmerAuroraBackground(primaryTint = animatedArtistColor)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1936,7 +1938,7 @@ fun ArtistDetailSheetModal(
                                                 onDismiss()
                                             }
                                             .clip(CircleShape)
-                                            .background(AccentAppleRed),
+                                            .background(LocalSepotifyColors.current.accessibleRed),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center
                                     ) {
