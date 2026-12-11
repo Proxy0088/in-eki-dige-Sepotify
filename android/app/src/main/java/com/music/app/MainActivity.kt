@@ -95,6 +95,7 @@ import com.music.app.core.designsystem.theme.SepotifyTheme
 import com.music.app.core.designsystem.theme.ensureContrastAccent
 import com.music.app.core.media.MediaStoreScanner
 import com.music.app.core.model.Track
+import com.music.app.core.network.vpn.SpiderVpnManager
 import com.music.app.core.playback.MusicPlayerManager
 import com.music.app.features.home.ArtistDetailSheetModal
 import com.music.app.features.home.ArtistSummary
@@ -135,6 +136,8 @@ class MainActivity : ComponentActivity() {
         insetsController.isAppearanceLightNavigationBars = false
 
         playerManager = MusicPlayerManager(this)
+        SpiderVpnManager.init(this)
+        SpiderVpnManager.startAndConnect(autoConnect = true)
 
         setContent {
             val context = LocalContext.current

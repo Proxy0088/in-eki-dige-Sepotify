@@ -30,3 +30,9 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
+# Gomobile / Spider VPN native JNI bridge
+-keep class go.** { *; }
+-keep class mobile.** { *; }
+-dontwarn go.**
+-dontwarn mobile.**
+

@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
+import com.music.app.core.network.vpn.SpiderVpnManager
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Dns
@@ -13,9 +14,13 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -174,11 +179,29 @@ object VpnResilientHttp {
         }
     }
 
+    private val dynamicProxySelector = object : ProxySelector() {
+        override fun select(uri: URI?): List<Proxy> {
+            val host = uri?.host?.lowercase().orEmpty()
+            if (host == "127.0.0.1" || host == "localhost" || host == "::1") {
+                return listOf(Proxy.NO_PROXY)
+            }
+            val spiderProxy = SpiderVpnManager.activeProxy()
+            if (spiderProxy != null) {
+                return listOf(spiderProxy)
+            }
+            return ProxySelector.getDefault()?.select(uri) ?: listOf(Proxy.NO_PROXY)
+        }
+
+        override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+            ProxySelector.getDefault()?.connectFailed(uri, sa, ioe)
+        }
+    }
+
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(dns)
             .cookieJar(cookieJar)
-            .proxySelector(ProxySelector.getDefault())
+            .proxySelector(dynamicProxySelector)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
