@@ -27,12 +27,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -63,8 +63,8 @@ import com.music.app.core.designsystem.theme.SepotifyMotion
 import com.music.app.core.designsystem.theme.tactileClickable
 import com.music.app.core.model.Track
 
-private val MusicRowShape = RoundedCornerShape(10.dp)
-private val MusicCoverShape = RoundedCornerShape(8.dp)
+private val MusicRowShape = RoundedCornerShape(16.dp)
+private val MusicCoverShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun MusicRow(
@@ -84,12 +84,12 @@ fun MusicRow(
     val coverGradient = remember(track.id) { Brush.linearGradient(track.gradientColors) }
 
     val rowBackground by animateColorAsState(
-        targetValue = if (isCurrent) colors.surfaceSubtle else colors.surfaceCard.copy(alpha = if (colors.isDark) 0.9f else 0.96f),
+        targetValue = if (isCurrent) colors.surfaceSubtle else colors.surfaceCard,
         animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
         label = "row_bg"
     )
     val rowBorderColor by animateColorAsState(
-        targetValue = if (isCurrent) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
+        targetValue = if (isCurrent) colors.accentPrimary.copy(alpha = 0.55f) else colors.borderSubtle.copy(alpha = if (colors.isDark) 0.45f else 0.7f),
         animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
         label = "row_border"
     )
@@ -97,12 +97,12 @@ fun MusicRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(66.dp)
+            .height(68.dp)
             .tactileClickable(pressedScale = 0.98f) { onPlay(track) }
             .clip(rowShape)
             .background(rowBackground)
-            .border(1.dp, rowBorderColor, rowShape)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .border(if (isCurrent) 1.dp else 0.5.dp, rowBorderColor, rowShape)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -110,12 +110,12 @@ fun MusicRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 8.dp),
+                .padding(end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(MusicCoverShape)
                     .background(brush = coverGradient),
                 contentAlignment = Alignment.Center
@@ -219,19 +219,11 @@ fun MusicRow(
             }
         }
 
-        // Right: Duration + Actions
+        // Right: Compact Stitch Actions (Heart, Download, Borderless MoreHoriz)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = track.durationFormatted,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.textMuted,
-                modifier = Modifier.padding(end = 4.dp)
-            )
-
             if (onToggleLike != null) {
                 IconButton(
                     onClick = { onToggleLike(track) },
@@ -240,8 +232,8 @@ fun MusicRow(
                     Icon(
                         imageVector = if (track.isLiked) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = strings.likeDesc,
-                        tint = if (track.isLiked) colors.accentPrimary else colors.textMuted,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (track.isLiked) colors.accentPrimary else colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -255,8 +247,8 @@ fun MusicRow(
                     Icon(
                         imageVector = if (track.isDownloaded) Icons.Default.Check else Icons.Outlined.Download,
                         contentDescription = if (track.isDownloaded) strings.downloadedDesc else strings.downloadDesc,
-                        tint = if (track.isDownloaded) colors.accentMintText else colors.textMuted,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (track.isDownloaded) colors.accentMintText else colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -269,10 +261,10 @@ fun MusicRow(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.MoreVert,
+                            imageVector = Icons.Rounded.MoreHoriz,
                             contentDescription = strings.more,
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(16.dp)
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 

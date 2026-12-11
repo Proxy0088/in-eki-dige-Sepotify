@@ -296,8 +296,8 @@ fun SearchScreen(
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = searchTopInset, bottom = 182.dp, start = 20.dp, end = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(top = searchTopInset, bottom = 182.dp, start = 16.dp, end = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // ── 1. Search Input + Mode Switcher ──
         item(key = "search_controls") {
