@@ -211,8 +211,10 @@ object SpiderVpnManager {
         repeat(90) {
             val step = current.optString("step").lowercase()
             val err = current.optString("error").ifBlank { null }
+            val errCode = current.optString("error_code").ifBlank { null }
             val captcha = current.optString("captcha").ifBlank { null }
             val msg = current.optString("message").ifBlank { null }
+            Log.i(TAG, "signin poll id=$id step=$step errCode=$errCode err=$err msg=$msg hasCaptcha=${captcha != null}")
 
             if (step == "done" || step == "complete" || current.optString("account_id").isNotEmpty()) {
                 _state.value = _state.value.copy(
@@ -226,6 +228,7 @@ object SpiderVpnManager {
                 return
             }
             if (step == "failed" || step == "cancelled") {
+                dumpDaemonLogs()
                 _state.value = _state.value.copy(
                     isSigningIn = false,
                     challengeId = null,
@@ -380,6 +383,24 @@ object SpiderVpnManager {
             if (arr.length() == 0) null else arr.getJSONObject(0).optString("email").ifBlank { "Firefox Account" }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun dumpDaemonLogs() {
+        runCatching {
+            val token = readLocalToken() ?: return
+            val conn = (URL("$DASHBOARD_BASE_URL/api/logs").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 1500
+                readTimeout = 2000
+                setRequestProperty("X-Local-Token", token)
+            }
+            if (conn.responseCode in 200..299) {
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                val lines = text.lines().takeLast(20)
+                lines.forEach { line -> Log.e(TAG, "CORE_LOG: $line") }
+            }
+            conn.disconnect()
         }
     }
 
