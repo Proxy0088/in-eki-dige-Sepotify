@@ -41,9 +41,30 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
 
-        // Use the shared VPN-resilient OkHttpClient for ExoPlayer audio streaming
-        val httpDataSourceFactory = OkHttpDataSource.Factory(VpnResilientHttp.client)
-            .setUserAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+        // Use the shared VPN-resilient OkHttpClient for ExoPlayer audio streaming,
+        // matching native Innertube User-Agents on googlevideo.com URLs to avoid HTTP 403 mismatches.
+        val defaultBrowserUa = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        val playbackHttpClient = VpnResilientHttp.newBuilder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val urlStr = req.url.toString()
+                val ua = when {
+                    urlStr.contains("googlevideo.com") && urlStr.contains("c=IOS") ->
+                        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+                    urlStr.contains("googlevideo.com") && urlStr.contains("c=ANDROID_VR") ->
+                        "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; Quest 3) gzip"
+                    else -> null
+                }
+                if (ua != null) {
+                    chain.proceed(req.newBuilder().header("User-Agent", ua).build())
+                } else {
+                    chain.proceed(req)
+                }
+            }
+            .build()
+
+        val httpDataSourceFactory = OkHttpDataSource.Factory(playbackHttpClient)
+            .setUserAgent(defaultBrowserUa)
 
         val upstreamFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val youtubeDataSourceFactory = YouTubeDataSourceFactory(

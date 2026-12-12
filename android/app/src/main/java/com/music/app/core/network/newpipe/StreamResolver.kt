@@ -383,6 +383,10 @@ object StreamResolver {
 
                     val chosen = optimalMp4Url ?: bestMp4Url ?: bestAnyUrl
                     if (!chosen.isNullOrEmpty()) {
+                        if (!isStreamPlayable(chosen, userAgent = cfg.userAgent)) {
+                            Log.w(TAG, "Innertube ${cfg.clientName} stream URL failed probe for $videoId, trying next")
+                            return@use
+                        }
                         val chosenRate = when {
                             optimalMp4Url != null -> optimalMp4Bitrate
                             bestMp4Url != null -> bestMp4Bitrate
@@ -454,12 +458,12 @@ object StreamResolver {
     /**
      * Verifies a candidate stream URL returns 200 or 206 before handing it to ExoPlayer.
      */
-    private fun isStreamPlayable(url: String, referer: String? = null): Boolean {
+    private fun isStreamPlayable(url: String, referer: String? = null, userAgent: String = BROWSER_UA): Boolean {
         return try {
             val reqBuilder = Request.Builder()
                 .url(url)
                 .get()
-                .header("User-Agent", BROWSER_UA)
+                .header("User-Agent", userAgent)
                 .header("Range", "bytes=0-1")
             if (!referer.isNullOrBlank()) {
                 reqBuilder.header("Referer", referer)
@@ -701,8 +705,8 @@ object StreamResolver {
             }
         }
 
-        // 5. Last resort: NewPipeExtractor (only if not recently bot-blocked)
-        if (!recentlyBotBlocked) {
+        // 5. Last resort: NewPipeExtractor
+        run {
             val watchUrl = "https://www.youtube.com/watch?v=$videoId"
             val service = ServiceList.YouTube
             try {
