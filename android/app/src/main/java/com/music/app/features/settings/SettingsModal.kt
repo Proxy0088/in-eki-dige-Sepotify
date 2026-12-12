@@ -391,6 +391,13 @@ fun SettingsModal(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
+                                if (!vpnState.errorMessage.isNullOrBlank()) {
+                                    Text(
+                                        text = vpnState.errorMessage!!,
+                                        fontSize = 11.5.sp,
+                                        color = AccentAppleRed
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()

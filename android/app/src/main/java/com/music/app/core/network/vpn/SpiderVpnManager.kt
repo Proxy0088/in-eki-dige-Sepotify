@@ -252,6 +252,12 @@ object SpiderVpnManager {
                 )
                 return
             }
+            if (msg != null) {
+                _state.value = _state.value.copy(
+                    challengePrompt = msg,
+                    captchaImageBase64 = null
+                )
+            }
             delay(650)
             if (id.isNotEmpty()) {
                 current = apiRequest("GET", "/api/signin/$id", null)
@@ -294,8 +300,7 @@ object SpiderVpnManager {
                             _state.value = _state.value.copy(
                                 status = SpiderVpnStatus.NEEDS_LOGIN,
                                 proxyAddress = "",
-                                accountEmail = "",
-                                errorMessage = null
+                                accountEmail = ""
                             )
                         } else if (isOn && proxyAddr.isNotBlank() && !pending) {
                             val parts = proxyAddr.split(":")
