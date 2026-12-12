@@ -159,6 +159,7 @@ object SpiderVpnManager {
                     .put("password", password)
                     .toString()
                 val resp = apiRequest("POST", "/api/signin", payload)
+                Log.i(TAG, "signin start resp=$resp")
                 handleSignInResponse(resp)
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(
@@ -248,7 +249,11 @@ object SpiderVpnManager {
 
             if (step == "done" || step == "complete" || current.optString("account_id").isNotEmpty()) {
                 lastChallengeUpdated = null
+                val emailNow = fetchFirstAccountEmail().orEmpty()
+                Log.i(TAG, "signin done! email=$emailNow")
                 _state.value = _state.value.copy(
+                    status = SpiderVpnStatus.CONNECTING,
+                    accountEmail = emailNow,
                     isSigningIn = false,
                     challengeId = null,
                     challengePrompt = null,

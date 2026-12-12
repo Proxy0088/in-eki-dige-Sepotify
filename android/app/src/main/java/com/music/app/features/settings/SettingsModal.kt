@@ -357,7 +357,7 @@ fun SettingsModal(
                         )
                     }
 
-                    if (showFirefoxLogin || vpnState.status == SpiderVpnStatus.NEEDS_LOGIN || vpnState.challengeId != null) {
+                    if ((showFirefoxLogin || vpnState.status == SpiderVpnStatus.NEEDS_LOGIN || vpnState.challengeId != null) && vpnState.status != SpiderVpnStatus.CONNECTED) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (vpnState.challengeId == null) {
                                 Box(
