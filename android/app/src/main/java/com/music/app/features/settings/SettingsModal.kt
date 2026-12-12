@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -261,6 +264,7 @@ fun SettingsModal(
                 var showFirefoxLogin by remember { mutableStateOf(false) }
                 var fxEmail by remember { mutableStateOf("") }
                 var fxPassword by remember { mutableStateOf("") }
+                var showFxPassword by remember { mutableStateOf(false) }
                 var fxOtp by remember { mutableStateOf("") }
 
                 val vpnActive = vpnState.status == SpiderVpnStatus.CONNECTED || vpnState.status == SpiderVpnStatus.CONNECTING
@@ -373,23 +377,37 @@ fun SettingsModal(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
-                                Box(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(colors.surfaceCard)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (fxPassword.isEmpty()) Text("Password", fontSize = 13.sp, color = colors.textMuted)
-                                    BasicTextField(
-                                        value = fxPassword,
-                                        onValueChange = { fxPassword = it },
-                                        visualTransformation = PasswordVisualTransformation(),
-                                        textStyle = TextStyle(fontFamily = UbuntuFontFamily, color = colors.textPrimary, fontSize = 13.sp),
-                                        cursorBrush = SolidColor(colors.actionBlue),
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (fxPassword.isEmpty()) Text("Password", fontSize = 13.sp, color = colors.textMuted)
+                                        BasicTextField(
+                                            value = fxPassword,
+                                            onValueChange = { fxPassword = it },
+                                            visualTransformation = if (showFxPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                            textStyle = TextStyle(fontFamily = UbuntuFontFamily, color = colors.textPrimary, fontSize = 13.sp),
+                                            cursorBrush = SolidColor(colors.actionBlue),
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showFxPassword = !showFxPassword },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (showFxPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (showFxPassword) "Hide password" else "Show password",
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                                 if (!vpnState.errorMessage.isNullOrBlank()) {
                                     Text(

@@ -173,12 +173,25 @@ object SpiderVpnManager {
         val cid = _state.value.challengeId ?: return
         val trimmed = code.trim()
         if (trimmed.isEmpty()) return
+        val prevUpdated = lastChallengeUpdated
         scope.launch {
-            _state.value = _state.value.copy(isSigningIn = true, errorMessage = null)
+            _state.value = _state.value.copy(
+                isSigningIn = true,
+                challengePrompt = "Checking...",
+                captchaImageBase64 = null,
+                errorMessage = null
+            )
             try {
                 val payload = JSONObject().put("value", trimmed).toString()
                 val resp = apiRequest("POST", "/api/signin/$cid", payload)
-                handleSignInResponse(resp)
+                // If Go returned 409 ("not waiting for input"), it's already processing — poll GET instead
+                val errStr = resp.optString("error")
+                val initial = if (errStr.contains("not waiting for input", ignoreCase = true)) {
+                    apiRequest("GET", "/api/signin/$cid", null)
+                } else {
+                    resp
+                }
+                handleSignInResponse(initial, ignoreUpdatedBefore = prevUpdated, fallbackId = cid)
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(
                     isSigningIn = false,
@@ -187,6 +200,9 @@ object SpiderVpnManager {
             }
         }
     }
+
+    @Volatile
+    private var lastChallengeUpdated: String? = null
 
     fun cancelSignIn() {
         val cid = _state.value.challengeId
@@ -204,19 +220,34 @@ object SpiderVpnManager {
         }
     }
 
-    private suspend fun handleSignInResponse(initial: JSONObject) {
+    private suspend fun handleSignInResponse(
+        initial: JSONObject,
+        ignoreUpdatedBefore: String? = null,
+        fallbackId: String? = null
+    ) {
         var current = initial
-        val id = current.optString("id")
+        val id = current.optString("id").ifBlank { fallbackId.orEmpty() }
         // Poll up to ~60s while Mozilla processes login / challenge steps
-        repeat(90) {
+        repeat(90) { attempt ->
             val step = current.optString("step").lowercase()
             val err = current.optString("error").ifBlank { null }
             val errCode = current.optString("error_code").ifBlank { null }
             val captcha = current.optString("captcha").ifBlank { null }
             val msg = current.optString("message").ifBlank { null }
+            val updated = current.optString("updated").ifBlank { null }
             Log.i(TAG, "signin poll id=$id step=$step errCode=$errCode err=$err msg=$msg hasCaptcha=${captcha != null}")
 
+            // If we just submitted an answer and Go hasn't updated snapshot timestamp yet, keep polling
+            if (attempt < 5 && ignoreUpdatedBefore != null && updated == ignoreUpdatedBefore && step.startsWith("need_")) {
+                delay(450)
+                if (id.isNotEmpty()) {
+                    current = apiRequest("GET", "/api/signin/$id", null)
+                }
+                return@repeat
+            }
+
             if (step == "done" || step == "complete" || current.optString("account_id").isNotEmpty()) {
+                lastChallengeUpdated = null
                 _state.value = _state.value.copy(
                     isSigningIn = false,
                     challengeId = null,
@@ -228,6 +259,7 @@ object SpiderVpnManager {
                 return
             }
             if (step == "failed" || step == "cancelled") {
+                lastChallengeUpdated = null
                 dumpDaemonLogs()
                 _state.value = _state.value.copy(
                     isSigningIn = false,
@@ -239,6 +271,7 @@ object SpiderVpnManager {
                 return
             }
             if (step.startsWith("need_") || step.contains("code") || step.contains("otp") || step.contains("verify") || step.contains("totp") || step.contains("captcha")) {
+                lastChallengeUpdated = updated
                 _state.value = _state.value.copy(
                     isSigningIn = false,
                     challengeId = id,
