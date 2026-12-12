@@ -336,14 +336,7 @@ object SpiderVpnManager {
                         val lastErr = runCatching { Mobile.lastError() }.getOrDefault("")
                         val accountEmail = fetchFirstAccountEmail()
 
-                        if (accountEmail == null && isOn) {
-                            clearActiveProxy()
-                            _state.value = _state.value.copy(
-                                status = SpiderVpnStatus.NEEDS_LOGIN,
-                                proxyAddress = "",
-                                accountEmail = ""
-                            )
-                        } else if (isOn && proxyAddr.isNotBlank() && !pending) {
+                        if (isOn && proxyAddr.isNotBlank() && !pending) {
                             val parts = proxyAddr.split(":")
                             val host = parts.getOrNull(0)?.ifBlank { "127.0.0.1" } ?: "127.0.0.1"
                             val port = parts.getOrNull(1)?.toIntOrNull() ?: 10810
@@ -357,7 +350,7 @@ object SpiderVpnManager {
                                 status = SpiderVpnStatus.CONNECTED,
                                 proxyAddress = proxyAddr,
                                 exitCountry = country,
-                                accountEmail = accountEmail.orEmpty(),
+                                accountEmail = accountEmail ?: _state.value.accountEmail,
                                 errorMessage = null
                             )
                         } else if (isOn && pending) {
@@ -366,7 +359,14 @@ object SpiderVpnManager {
                                 status = SpiderVpnStatus.CONNECTING,
                                 proxyAddress = proxyAddr,
                                 exitCountry = country,
-                                accountEmail = accountEmail.orEmpty()
+                                accountEmail = accountEmail ?: _state.value.accountEmail
+                            )
+                        } else if (accountEmail == null && isOn) {
+                            clearActiveProxy()
+                            _state.value = _state.value.copy(
+                                status = SpiderVpnStatus.NEEDS_LOGIN,
+                                proxyAddress = "",
+                                accountEmail = ""
                             )
                         } else {
                             clearActiveProxy()
@@ -415,9 +415,14 @@ object SpiderVpnManager {
                 conn.disconnect()
                 return null
             }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }.trim()
             conn.disconnect()
-            val arr = JSONArray(text)
+            val arr = if (text.startsWith("[")) {
+                JSONArray(text)
+            } else {
+                val obj = JSONObject(text)
+                obj.optJSONArray("accounts") ?: obj.optJSONArray("items") ?: JSONArray()
+            }
             if (arr.length() == 0) null else arr.getJSONObject(0).optString("email").ifBlank { "Firefox Account" }
         } catch (_: Exception) {
             null
