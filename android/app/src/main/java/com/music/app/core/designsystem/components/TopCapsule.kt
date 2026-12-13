@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
@@ -96,13 +96,6 @@ fun TopCapsule(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(AccentAppleRed)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = title.ifEmpty { strings.defaultTopTitle },
                         fontFamily = UbuntuFontFamily,
@@ -128,7 +121,7 @@ fun TopCapsule(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
+                                imageVector = Icons.Rounded.History,
                                 contentDescription = strings.replayTitle,
                                 tint = AccentAppleRed,
                                 modifier = Modifier.size(16.dp)

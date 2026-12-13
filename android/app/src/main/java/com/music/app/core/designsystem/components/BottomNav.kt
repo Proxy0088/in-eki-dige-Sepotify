@@ -209,20 +209,6 @@ fun BottomNav(
                                             tint = contentTint,
                                             modifier = Modifier.size(22.dp)
                                         )
-                                        if (isPlaying) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .align(Alignment.TopEnd)
-                                                    .offset(x = 3.dp, y = (-1).dp)
-                                                    .shadow(
-                                                        elevation = 3.dp,
-                                                        shape = CircleShape,
-                                                        spotColor = accent
-                                                    )
-                                                    .background(accent, CircleShape)
-                                            )
-                                        }
                                     }
                                     NavTab.LIBRARY -> {
                                         Icon(

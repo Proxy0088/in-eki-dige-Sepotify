@@ -55,7 +55,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
@@ -318,7 +319,7 @@ fun HomeScreen(
                                             letterSpacing = 0.8.sp
                                         )
                                         Icon(
-                                            imageVector = Icons.Default.AutoAwesome,
+                                            imageVector = Icons.Rounded.MusicNote,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(18.dp)
@@ -448,7 +449,7 @@ fun HomeScreen(
                                             )
                                         } else {
                                             Icon(
-                                                imageVector = Icons.Default.AutoAwesome,
+                                                imageVector = Icons.Rounded.History,
                                                 contentDescription = null,
                                                 tint = Color.White.copy(alpha = 0.85f),
                                                 modifier = Modifier.size(40.dp)

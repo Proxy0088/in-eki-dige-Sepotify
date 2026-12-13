@@ -122,20 +122,12 @@ fun SettingScreen(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isNationalNet) AccentMint.copy(alpha = 0.18f) else colors.surfaceSubtle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = strings.irNetShield,
-                            tint = if (isNationalNet) colors.accentMintText else colors.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = strings.irNetShield,
+                        tint = if (isNationalNet) colors.accentMintText else colors.textSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
@@ -184,20 +176,12 @@ fun SettingScreen(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AccentGold.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (!isDarkTheme) Icons.Default.WbSunny else Icons.Default.Nightlight,
-                            contentDescription = strings.appearanceTitle,
-                            tint = AccentGold,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (!isDarkTheme) Icons.Default.WbSunny else Icons.Default.Nightlight,
+                        contentDescription = strings.appearanceTitle,
+                        tint = AccentGold,
+                        modifier = Modifier.size(22.dp)
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(

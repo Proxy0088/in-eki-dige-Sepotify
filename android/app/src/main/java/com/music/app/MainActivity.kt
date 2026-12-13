@@ -558,7 +558,6 @@ fun MainAppScreen(
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             },
-                            onLocalArtistsSheetOpenChange = { open -> isLocalArtistsOpen = open },
                             recentSearches = recentSearches,
                             onSaveSearchQuery = { query ->
                                 scope.launch { prefsRepo.addRecentSearchQuery(query) }
@@ -594,7 +593,6 @@ fun MainAppScreen(
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             },
-                            onLocalArtistsSheetOpenChange = { open -> isLocalArtistsOpen = open },
                             playlistsMap = playlistsMap,
                             userLibraries = userLibraries.toSet(),
                             onCreatePlaylist = { name ->

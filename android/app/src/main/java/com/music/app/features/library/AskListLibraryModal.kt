@@ -172,20 +172,12 @@ fun AskListLibraryModal(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(iconTint.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isHeart) Icons.Default.Favorite else Icons.Default.Bookmark,
-                                    contentDescription = libName,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isHeart) Icons.Default.Favorite else Icons.Default.Bookmark,
+                                contentDescription = libName,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp)
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = libName,
