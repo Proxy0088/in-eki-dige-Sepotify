@@ -5,7 +5,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,38 +81,46 @@ fun GlassDropdownMenu(
     alignEnd: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // transitions.dev 05-menu-dropdown.md tokens:
+    // open: 250ms cubic-bezier(0.22, 1, 0.36, 1), scale 0.97 -> 1
+    // close: 150ms cubic-bezier(0.22, 1, 0.36, 1), scale 1 -> 0.99
     var isMounted by remember { mutableStateOf(expanded) }
-    val scaleAnim = remember { Animatable(0.76f) }
+    val scaleAnim = remember { Animatable(0.97f) }
     val alphaAnim = remember { Animatable(0f) }
-    val blurAnim = remember { Animatable(6f) }
 
     LaunchedEffect(expanded) {
+        val dropdownEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
         if (expanded) {
             isMounted = true
+            scaleAnim.snapTo(0.97f)
+            alphaAnim.snapTo(0f)
             coroutineScope {
                 launch {
                     scaleAnim.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f)
+                        animationSpec = tween(durationMillis = 250, easing = dropdownEase)
                     )
                 }
                 launch {
-                    alphaAnim.animateTo(1f, animationSpec = tween(150))
-                }
-                launch {
-                    blurAnim.animateTo(0f, animationSpec = tween(170))
+                    alphaAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 250, easing = dropdownEase)
+                    )
                 }
             }
         } else if (isMounted) {
             coroutineScope {
                 launch {
-                    scaleAnim.animateTo(0.78f, animationSpec = tween(140))
+                    scaleAnim.animateTo(
+                        targetValue = 0.99f,
+                        animationSpec = tween(durationMillis = 150, easing = dropdownEase)
+                    )
                 }
                 launch {
-                    alphaAnim.animateTo(0f, animationSpec = tween(130))
-                }
-                launch {
-                    blurAnim.animateTo(6f, animationSpec = tween(130))
+                    alphaAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 150, easing = dropdownEase)
+                    )
                 }
             }
             isMounted = false
@@ -183,15 +191,8 @@ fun GlassDropdownMenu(
                     scaleX = scaleAnim.value
                     scaleY = scaleAnim.value
                     alpha = alphaAnim.value
-                    transformOrigin = TransformOrigin(if (alignEnd) 0.92f else 0.08f, 0f)
+                    transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
                 }
-                .then(
-                    if (isApi31Plus && blurAnim.value > 0.25f) {
-                        Modifier.blur(blurAnim.value.dp)
-                    } else {
-                        Modifier
-                    }
-                )
                 .externalGlassShadow(
                     shape = menuShape,
                     elevation = 14.dp,

@@ -1,10 +1,15 @@
 package com.music.app.features.home
 
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -75,6 +80,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1102,214 +1109,277 @@ fun ArtistDetailSheetModal(
                 label = "artist_bg_dominant"
             )
 
+            val colors = LocalSepotifyColors.current
+            val heroShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+            val heroShimmerTransition = rememberInfiniteTransition(label = "artist_hero_shimmer")
+            val heroShimmerScale by heroShimmerTransition.animateFloat(
+                initialValue = 1.1f,
+                targetValue = 1.2f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(5000, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "hero_shimmer_scale"
+            )
+            val heroShimmerAlpha by heroShimmerTransition.animateFloat(
+                initialValue = 0.16f,
+                targetValue = 0.28f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(5000, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "hero_shimmer_alpha"
+            )
+            val heroDarkMid = Color(
+                red = animatedArtistColor.red * 0.45f,
+                green = animatedArtistColor.green * 0.45f,
+                blue = animatedArtistColor.blue * 0.45f,
+                alpha = 1f
+            )
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                animatedArtistColor.copy(alpha = 0.94f),
-                                Color(
-                                    red = animatedArtistColor.red * 0.42f,
-                                    green = animatedArtistColor.green * 0.42f,
-                                    blue = animatedArtistColor.blue * 0.42f,
-                                    alpha = 0.98f
-                                ),
-                                Color(0xFF0E0E11)
-                            )
-                        )
-                    )
+                    .background(colors.background)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {}
             ) {
-                ShimmerAuroraBackground(primaryTint = animatedArtistColor)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
                         .navigationBarsPadding(),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp, start = 20.dp, end = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    contentPadding = PaddingValues(bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item(key = "artist_sheet_topbar") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    // ── Dominant Color Top Hero Backdrop (Stitch Artist Detail) ──
+                    item(key = "artist_hero_card") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(elevation = 10.dp, shape = heroShape)
+                                .clip(heroShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0xFF09090B),
+                                            heroDarkMid,
+                                            animatedArtistColor
+                                        )
+                                    )
+                                )
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .tactileClickable(pressedScale = 0.90f) { onDismiss() }
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.16f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowBackIosNew,
-                                    contentDescription = strings.back,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                            // Animated shimmering blurred artist photo ambient layer
+                            if (!artist.coverUrl.isNullOrEmpty()) {
+                                AsyncImage(
+                                    model = artist.coverUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer {
+                                            scaleX = heroShimmerScale
+                                            scaleY = heroShimmerScale
+                                            alpha = heroShimmerAlpha
+                                        }
+                                        .then(
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                Modifier.blur(32.dp)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 )
                             }
 
-                            Box(
+                            Column(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .tactileClickable(pressedScale = 0.90f) {
-                                        val shuffled = artist.tracks.shuffled()
-                                        onPlayQueue(shuffled.first(), shuffled)
-                                        onDismiss()
-                                    }
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.16f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shuffle,
-                                    contentDescription = strings.shuffle,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                // Contextual Top Bar
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 16.dp),
+                                    horizontalArrangement = Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .tactileClickable(pressedScale = 0.90f) { onDismiss() }
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.22f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowBackIosNew,
+                                            contentDescription = strings.back,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+
+                                // Centered Large Artist Photo
+                                Box(
+                                    modifier = Modifier
+                                        .size(160.dp)
+                                        .shadow(16.dp, CircleShape)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(artist.gradientColors))
+                                        .border(4.dp, Color.White.copy(alpha = 0.40f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!artist.coverUrl.isNullOrEmpty()) {
+                                        AsyncImage(
+                                            model = artist.coverUrl,
+                                            contentDescription = artist.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(64.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = artist.name,
+                                    fontFamily = UbuntuFontFamily,
+                                    fontSize = 28.sp,
+                                    lineHeight = 34.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                val meta = if (artist.playCount > 0) {
+                                    "${strings.tracksCount(artist.tracks.size)} • ${strings.playsUnit(artist.playCount)}"
+                                } else {
+                                    strings.tracksCount(artist.tracks.size)
+                                }
+                                Text(
+                                    text = meta,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.90f)
+                                )
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                // Play & Shuffle Pills
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .tactileClickable(pressedScale = 0.95f) {
+                                                if (artist.tracks.isNotEmpty()) {
+                                                    onPlayQueue(artist.tracks.first(), artist.tracks)
+                                                    onDismiss()
+                                                }
+                                            }
+                                            .clip(CircleShape)
+                                            .background(colors.accessibleRed),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = strings.playAll,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.playAll,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .tactileClickable(pressedScale = 0.95f) {
+                                                if (artist.tracks.isNotEmpty()) {
+                                                    val shuffled = artist.tracks.shuffled()
+                                                    onPlayQueue(shuffled.first(), shuffled)
+                                                    onDismiss()
+                                                }
+                                            }
+                                            .clip(CircleShape)
+                                            .background(Color(0xA61C1C21))
+                                            .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Shuffle,
+                                            contentDescription = strings.shuffle,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.shuffle,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    item(key = "artist_sheet_hero") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(148.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(artist.gradientColors))
-                                    .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!artist.coverUrl.isNullOrEmpty()) {
-                                    AsyncImage(
-                                        model = artist.coverUrl,
-                                        contentDescription = artist.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(56.dp)
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = artist.name,
-                                fontFamily = UbuntuFontFamily,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            val meta = if (artist.playCount > 0) {
-                                "${strings.tracksCount(artist.tracks.size)} • ${strings.playsUnit(artist.playCount)}"
-                            } else {
-                                strings.tracksCount(artist.tracks.size)
-                            }
-                            Text(
-                                text = meta,
-                                fontSize = 13.sp,
-                                color = Color.White.copy(alpha = 0.80f)
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .tactileClickable(pressedScale = 0.96f) {
-                                            onPlayQueue(artist.tracks.first(), artist.tracks)
-                                            onDismiss()
-                                        }
-                                        .clip(CircleShape)
-                                        .background(LocalSepotifyColors.current.accessibleRed),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
-                                        contentDescription = strings.playAll,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = strings.playAll,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .tactileClickable(pressedScale = 0.96f) {
-                                            val shuffled = artist.tracks.shuffled()
-                                            onPlayQueue(shuffled.first(), shuffled)
-                                            onDismiss()
-                                        }
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.16f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Shuffle,
-                                        contentDescription = strings.shuffle,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = strings.shuffle,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
+                    // ── Songs Section Header ──
+                    item(key = "artist_songs_header") {
+                        Text(
+                            text = if (LocalAppLanguage.current == AppLanguage.FA) "آهنگ‌ها" else "Songs",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp)
+                        )
                     }
 
                     items(artist.tracks, key = { "art-trk-${it.id}" }) { track ->
-                        MusicRow(
-                            track = track,
-                            isPlaying = isPlaying,
-                            isCurrent = currentTrack?.id == track.id,
-                            onPlay = { selected ->
-                                onPlayQueue(selected, artist.tracks)
-                                onDismiss()
-                            },
-                            onToggleLike = { onAddToPlaylist?.invoke(it) ?: onToggleLike(it) },
-                            onToggleDownload = onToggleDownload,
-                            onMoreClick = onAddToPlaylist
-                        )
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            MusicRow(
+                                track = track,
+                                isPlaying = isPlaying,
+                                isCurrent = currentTrack?.id == track.id,
+                                onPlay = { selected ->
+                                    onPlayQueue(selected, artist.tracks)
+                                    onDismiss()
+                                },
+                                onToggleLike = { onAddToPlaylist?.invoke(it) ?: onToggleLike(it) },
+                                onToggleDownload = onToggleDownload,
+                                onMoreClick = onAddToPlaylist
+                            )
+                        }
                     }
                 }
             }

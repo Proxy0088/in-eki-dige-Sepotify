@@ -1,10 +1,21 @@
 package com.music.app.features.search
 
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +41,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
@@ -41,9 +55,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -56,14 +72,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.app.core.designsystem.components.GlassTabItem
@@ -82,6 +104,7 @@ import com.music.app.core.designsystem.theme.GradientMagenta
 import com.music.app.core.designsystem.theme.GradientPink
 import com.music.app.core.designsystem.theme.GradientRose
 import com.music.app.core.designsystem.theme.HorizontalBlurFadingBox
+import com.music.app.core.designsystem.theme.LocalIsDarkTheme
 import com.music.app.core.designsystem.theme.LocalSepotifyColors
 import com.music.app.core.designsystem.theme.SepotifyMotion
 import com.music.app.core.designsystem.theme.SurfaceNearBlack
@@ -137,13 +160,22 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalSepotifyColors.current
+    val isDark = LocalIsDarkTheme.current
+    val focusManager = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var searchMode by remember { mutableStateOf(requestedMode ?: SearchMode.ONLINE) }
+    var lastOnlineIrNet by remember { mutableStateOf(searchMode == SearchMode.NATIONAL_NET) }
+    var isSearchExpanded by remember { mutableStateOf(false) }
     var localSortOrder by remember { mutableStateOf(LocalSortOrder.DOWNLOAD_DATE) }
     var retryTrigger by remember { mutableIntStateOf(0) }
     var showLocalArtistsSheet by remember { mutableStateOf(false) }
     val chipsListState = rememberLazyListState()
+
+    LaunchedEffect(searchMode) {
+        if (searchMode == SearchMode.NATIONAL_NET) lastOnlineIrNet = true
+        else if (searchMode == SearchMode.ONLINE) lastOnlineIrNet = false
+    }
 
     val localArtists = remember(tracks, artistPlayCounts) {
         val gradients = listOf(
@@ -293,124 +325,437 @@ fun SearchScreen(
     }
 
     val searchTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 78.dp
-    Box(modifier = modifier.fillMaxSize()) {
+    val smoothOutEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val isDeviceMode = searchMode == SearchMode.LOCAL
+    val isIrNetOn = searchMode == SearchMode.NATIONAL_NET
+    val strings = LocalAppStrings.current
+    val isFa = LocalAppLanguage.current == AppLanguage.FA
+
+    val submitSearchAction = {
+        if (query.isNotBlank()) {
+            onSaveSearchQuery?.invoke(query.trim())
+            retryTrigger++
+        }
+        isSearchExpanded = false
+        focusManager.clearFocus()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(isSearchExpanded) {
+                if (isSearchExpanded) {
+                    detectTapGestures(onTap = {
+                        isSearchExpanded = false
+                        focusManager.clearFocus()
+                    })
+                }
+            }
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = searchTopInset, bottom = 182.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // ── 1. Search Input + Mode Switcher ──
+        // ── 1. Unified Expandable Liquid Glass Search Bar (Stitch + transitions.dev) ──
         item(key = "search_controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val capsuleShape = CircleShape
-                val inputBorder by animateColorAsState(
-                    targetValue = if (query.isNotEmpty()) colors.accentPrimary.copy(alpha = 0.55f) else colors.borderSubtle,
-                    animationSpec = SepotifyMotion.uiTween(SepotifyMotion.DURATION_FAST),
-                    label = "search_input_border"
+                val containerShape = RoundedCornerShape(24.dp)
+                val glassSurface = if (isDark) Color(0xBD1C1C22) else Color(0xB8FFFFFF)
+                val glassBorder by animateColorAsState(
+                    targetValue = if (isSearchExpanded || query.isNotEmpty()) {
+                        colors.accentPrimary.copy(alpha = 0.45f)
+                    } else if (isDark) {
+                        Color.White.copy(alpha = 0.14f)
+                    } else {
+                        Color.White.copy(alpha = 0.72f)
+                    },
+                    animationSpec = tween(250, easing = smoothOutEase),
+                    label = "search_container_border"
                 )
 
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(capsuleShape)
-                        .background(colors.surfaceCard)
-                        .border(1.dp, inputBorder, capsuleShape)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(containerShape)
+                        .background(glassSurface)
+                        .border(1.dp, glassBorder, containerShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { /* consume click inside container */ }
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = LocalAppStrings.current.searchDesc,
-                        tint = if (query.isNotEmpty()) colors.accentPrimary else colors.textMuted,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    // Top Input Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = strings.searchDesc,
+                            tint = if (isSearchExpanded || query.isNotEmpty()) colors.accentPrimary else colors.textMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
 
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    val strings = LocalAppStrings.current
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = when (searchMode) {
-                                    SearchMode.LOCAL -> strings.searchPlaceholderLocal
-                                    SearchMode.NATIONAL_NET -> strings.searchPlaceholderIrNet
-                                    SearchMode.ONLINE -> strings.searchPlaceholderOnline
-                                },
-                                fontSize = 14.sp,
-                                color = colors.textMuted
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = if (isFa) {
+                                        "جست‌وجوی آهنگ، خواننده یا فایل‌های دستگاه..."
+                                    } else {
+                                        "Search songs, artists, or local files..."
+                                    },
+                                    fontSize = 14.sp,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                textStyle = TextStyle(
+                                    fontFamily = UbuntuFontFamily,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(colors.accentPrimary),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { submitSearchAction() }),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) {
+                                            isSearchExpanded = true
+                                        }
+                                    }
                             )
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            textStyle = TextStyle(
-                                fontFamily = UbuntuFontFamily,
-                                color = colors.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            cursorBrush = SolidColor(colors.accentPrimary),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
 
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { query = "" },
-                            modifier = Modifier.size(28.dp)
+                        if (isSearchExpanded || query.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    if (query.isNotEmpty()) {
+                                        query = ""
+                                    } else {
+                                        isSearchExpanded = false
+                                        focusManager.clearFocus()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = strings.clearDesc,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // Submit circular primary button (matching HTML arrow_forward)
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .tactileClickable(pressedScale = 0.90f) { submitSearchAction() }
+                                .clip(CircleShape)
+                                .background(colors.accessibleRed),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = strings.clearDesc,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(16.dp)
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = strings.searchDesc,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
-                }
 
-                // Segmented Source Selector with Liquid Glass sliding lens (`tabs.json` optics & spring physics)
-                val strings = LocalAppStrings.current
-                val glassTabItems = remember(searchMode, colors, strings) {
-                    SearchMode.entries.map { mode ->
-                        val (accent, pillTint, icon) = when (mode) {
-                            SearchMode.ONLINE -> Triple(
-                                colors.accentPrimary,
-                                colors.accentPrimary.copy(alpha = 0.22f),
-                                Icons.Default.Language
+                    // Expanded Panel (transitions.dev 21-accordion: 250ms cubic-bezier(0.22, 1, 0.36, 1) + 2dp blur)
+                    val panelBlur by animateFloatAsState(
+                        targetValue = if (isSearchExpanded) 0f else 2f,
+                        animationSpec = tween(250, easing = smoothOutEase),
+                        label = "panel_blur"
+                    )
+                    AnimatedVisibility(
+                        visible = isSearchExpanded,
+                        enter = expandVertically(
+                            animationSpec = tween(250, easing = smoothOutEase)
+                        ) + fadeIn(animationSpec = tween(250, easing = smoothOutEase)),
+                        exit = shrinkVertically(
+                            animationSpec = tween(250, easing = smoothOutEase)
+                        ) + fadeOut(animationSpec = tween(250, easing = smoothOutEase))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && panelBlur > 0.1f) {
+                                        Modifier.blur(panelBlur.dp)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = colors.borderSubtle.copy(alpha = 0.55f)
                             )
-                            SearchMode.NATIONAL_NET -> Triple(
-                                colors.accentMintText,
-                                AccentMint.copy(alpha = 0.22f),
-                                Icons.Default.Security
-                            )
-                            SearchMode.LOCAL -> Triple(
-                                AccentGold,
-                                AccentGold.copy(alpha = 0.22f),
-                                Icons.Default.Folder
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // 2-Mode Segmented Pill (Online vs Device) with transitions.dev 16-tabs-sliding
+                                val trackBg = if (isDark) {
+                                    Color(0xB326262C)
+                                } else {
+                                    Color(0xB3EFEFF4)
+                                }
+                                val activeTabIndex = if (isDeviceMode) 1 else 0
+                                val activePillColor by animateColorAsState(
+                                    targetValue = if (isDeviceMode) {
+                                        if (isDark) Color(0xFF6CD6DB) else Color(0xFF00676A)
+                                    } else {
+                                        colors.accessibleRed
+                                    },
+                                    animationSpec = tween(250, easing = smoothOutEase),
+                                    label = "mode_pill_color"
+                                )
+
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CircleShape)
+                                        .background(trackBg)
+                                        .padding(4.dp)
+                                ) {
+                                    val tabWidth = maxWidth / 2
+                                    val pillOffset by animateDpAsState(
+                                        targetValue = tabWidth * activeTabIndex,
+                                        animationSpec = tween(250, easing = smoothOutEase),
+                                        label = "mode_pill_slide"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = pillOffset)
+                                            .width(tabWidth)
+                                            .height(34.dp)
+                                            .clip(CircleShape)
+                                            .background(activePillColor)
+                                    )
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(34.dp)
+                                                .clip(CircleShape)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) {
+                                                    searchMode = if (lastOnlineIrNet) SearchMode.NATIONAL_NET else SearchMode.ONLINE
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (isFa) "آنلاین" else "Online",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (!isDeviceMode) Color.White else colors.textSecondary
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(34.dp)
+                                                .clip(CircleShape)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) {
+                                                    searchMode = SearchMode.LOCAL
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (isFa) "دستگاه" else "Device",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isDeviceMode) {
+                                                    if (isDark) Color(0xFF003739) else Color.White
+                                                } else {
+                                                    colors.textSecondary
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // IR Net Toggle Row inside Online Mode
+                                AnimatedVisibility(
+                                    visible = !isDeviceMode,
+                                    enter = expandVertically(tween(220, easing = smoothOutEase)) + fadeIn(tween(200)),
+                                    exit = shrinkVertically(tween(180, easing = smoothOutEase)) + fadeOut(tween(150))
+                                ) {
+                                    val irToggleBg by animateColorAsState(
+                                        targetValue = if (isIrNetOn) {
+                                            colors.actionBlue
+                                        } else if (isDark) {
+                                            Color(0xFF26262C)
+                                        } else {
+                                            Color(0xFFEFEFF4)
+                                        },
+                                        animationSpec = tween(200, easing = smoothOutEase),
+                                        label = "irnet_toggle_bg"
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (isDark) Color(0xB31C1C21) else Color(0xB3FFFFFF))
+                                            .clickable {
+                                                val next = !isIrNetOn
+                                                lastOnlineIrNet = next
+                                                searchMode = if (next) SearchMode.NATIONAL_NET else SearchMode.ONLINE
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Public,
+                                                contentDescription = null,
+                                                tint = colors.actionBlue,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = if (isFa) "جست‌وجو در نت ملی (IR Net)" else "IR Net Mode",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = colors.textPrimary
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(irToggleBg)
+                                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isIrNetOn) {
+                                                    if (isFa) "روشن" else "ON"
+                                                } else {
+                                                    if (isFa) "خاموش" else "OFF"
+                                                },
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isIrNetOn) Color.White else colors.textSecondary
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 5 Most Recent Searches
+                                val topRecent = recentSearches.take(5)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isFa) "۵ جست‌وجوی اخیر" else "Recent Searches",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textSecondary
+                                        )
+                                        Text(
+                                            text = topRecent.size.toString(),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+
+                                    if (topRecent.isEmpty()) {
+                                        Text(
+                                            text = if (isFa) "هنوز جست‌وجویی ثبت نشده" else "No recent searches yet",
+                                            fontSize = 12.sp,
+                                            color = colors.textMuted,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                                        )
+                                    } else {
+                                        topRecent.forEach { term ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        query = term
+                                                        onSaveSearchQuery?.invoke(term)
+                                                        retryTrigger++
+                                                        isSearchExpanded = false
+                                                        focusManager.clearFocus()
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.History,
+                                                        contentDescription = null,
+                                                        tint = colors.textSecondary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = term,
+                                                        fontSize = 14.sp,
+                                                        color = colors.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                if (onRemoveRecentSearch != null) {
+                                                    IconButton(
+                                                        onClick = { onRemoveRecentSearch(term) },
+                                                        modifier = Modifier.size(26.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = strings.removeDesc,
+                                                            tint = colors.textSecondary,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        val label = when (mode) {
-                            SearchMode.ONLINE -> strings.searchModeOnline
-                            SearchMode.NATIONAL_NET -> strings.searchModeIrNet
-                            SearchMode.LOCAL -> strings.searchModeLocal
-                        }
-                        GlassTabItem(
-                            value = mode,
-                            label = label,
-                            icon = icon,
-                            accentColor = accent,
-                            pillColor = pillTint
-                        )
                     }
                 }
-                GlassTabs(
-                    items = glassTabItems,
-                    selectedValue = searchMode,
-                    onSelect = { searchMode = it }
-                )
 
                 // Device Audio Sort Toggle (Download Time default <-> Recently Played) + Local Artists trigger
                 if (searchMode == SearchMode.LOCAL) {
@@ -568,92 +913,7 @@ fun SearchScreen(
             }
         }
 
-        // ── 2. Recent Searches (with Left/Right Fade Out) ──
-        if (query.isEmpty() && recentSearches.isNotEmpty()) {
-            item(key = "recent_searches_section") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = AccentGold,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            val strings = LocalAppStrings.current
-                            Text(
-                                text = strings.recentSearches,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary
-                            )
-                        }
-
-                        if (onClearRecentSearches != null) {
-                            Text(
-                                text = LocalAppStrings.current.clearAll,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.actionBlue,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { onClearRecentSearches() }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    HorizontalBlurFadingBox(
-                        modifier = Modifier.height(34.dp),
-                        fadeWidth = 22.dp
-                    ) { hazeMod ->
-                        LazyRow(
-                            modifier = hazeMod.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(recentSearches) { q ->
-                                Row(
-                                    modifier = Modifier
-                                        .tactileClickable(pressedScale = 0.95f) { query = q }
-                                        .clip(CircleShape)
-                                        .background(colors.surfaceSubtle)
-                                        .border(1.dp, colors.borderSubtle, CircleShape)
-                                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = q,
-                                        fontSize = 12.sp,
-                                        color = colors.textPrimary
-                                    )
-                                    if (onRemoveRecentSearch != null) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = LocalAppStrings.current.removeDesc,
-                                            tint = colors.textMuted,
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clickable { onRemoveRecentSearch(q) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── 3. Results / Loading / Error / Empty ──
+        // ── 2. Results / Loading / Error / Empty ──
         if (isSearching && displayTracks.isEmpty()) {
             item(key = "loading_search") {
                 Column(
