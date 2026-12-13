@@ -185,19 +185,21 @@ object OnlineMusicService {
         val isPersian = isPersianText(trimmed)
         coroutineScope {
             val musicDelDef = async { searchMusicDel(trimmed) }
+            val musicsFaDef = async { searchMusicsFa(trimmed, limit = 10) }
             val saavnDef = async { searchSaavnOpen(trimmed, limit = 12) }
             val audiusDef = async { searchAudiusOpen(trimmed, limit = 10) }
             val archiveDef = async { searchArchiveOrgAudio(trimmed, limit = 4) }
 
             val musicDel = try { musicDelDef.await() } catch (_: Exception) { emptyList() }
+            val musicsFa = try { musicsFaDef.await() } catch (_: Exception) { emptyList() }
             val saavn = try { saavnDef.await() } catch (_: Exception) { emptyList() }
             val audius = try { audiusDef.await() } catch (_: Exception) { emptyList() }
             val archive = try { archiveDef.await() } catch (_: Exception) { emptyList() }
 
             val ordered = if (isPersian) {
-                musicDel + saavn + audius + archive
+                musicDel + musicsFa + saavn + audius + archive
             } else {
-                saavn + audius + musicDel + archive
+                saavn + audius + musicDel + musicsFa + archive
             }
 
             val seen = mutableSetOf<String>()
@@ -205,6 +207,76 @@ object OnlineMusicService {
                 val key = "${track.title.lowercase().trim()}:::${track.artist.lowercase().trim()}"
                 seen.add(key)
             }
+        }
+    }
+
+    suspend fun searchMusicsFa(query: String, limit: Int = 10): List<Track> = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val url = "https://musics-fa.com/wp-json/wp/v2/posts?search=$encoded&per_page=$limit&_embed"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            fastOpenClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank() || !body.trimStart().startsWith("[")) return@withContext emptyList()
+                val arr = JSONArray(body)
+                val tracks = mutableListOf<Track>()
+                val mp3Regex = Regex("""https?://[^"'\s<>]+\.mp3""", RegexOption.IGNORE_CASE)
+
+                for (i in 0 until arr.length()) {
+                    val post = arr.optJSONObject(i) ?: continue
+                    val id = post.optLong("id", i.toLong())
+                    val contentHtml = post.optJSONObject("content")?.optString("rendered").orEmpty()
+                    val mp3Matches = mp3Regex.findAll(contentHtml).map { it.value }.distinct().toList()
+                    if (mp3Matches.isEmpty()) continue
+
+                    val bestMp3 = mp3Matches.firstOrNull { it.contains("320") } ?: mp3Matches.first()
+                    val rawTitle = decodeHtmlEntities(
+                        post.optJSONObject("title")?.optString("rendered").orEmpty()
+                    ).replace(Regex("<[^>]+>"), "").trim()
+                    val cleanTitle = rawTitle
+                        .replace(Regex("^(دانلود آهنگ جدید|دانلود آهنگ|دانلود موزیک|دانلود ریمیکس)\\s*"), "")
+                        .trim()
+                        .ifEmpty { "Musics-Fa Track" }
+
+                    // Try extracting artist from filename (e.g. "Homayoun Shajaryan - ...")
+                    val fileName = bestMp3.substringAfterLast("/").substringBefore(".mp3")
+                        .replace("%20", " ")
+                    val artist = if (fileName.contains(" - ")) {
+                        fileName.substringBefore(" - ").trim()
+                    } else {
+                        "Musics-Fa"
+                    }
+
+                    val featuredArr = post.optJSONObject("_embedded")?.optJSONArray("wp:featuredmedia")
+                    val coverUrl = featuredArr?.optJSONObject(0)?.optString("source_url")
+                        ?.takeIf { it.startsWith("http") }
+
+                    tracks.add(
+                        Track(
+                            id = "musicsfa-$id",
+                            title = cleanTitle,
+                            artist = artist.ifEmpty { "Musics-Fa" },
+                            album = "Musics-Fa",
+                            duration = 210,
+                            url = bestMp3,
+                            coverUrl = coverUrl,
+                            isLiked = false,
+                            isDownloaded = false,
+                            isNationalNet = true,
+                            collection = "Musics-Fa"
+                        )
+                    )
+                }
+                tracks
+            }
+        } catch (e: Exception) {
+            Log.w("OnlineMusicService", "Musics-Fa search failed: ${e.message}")
+            emptyList()
         }
     }
 
