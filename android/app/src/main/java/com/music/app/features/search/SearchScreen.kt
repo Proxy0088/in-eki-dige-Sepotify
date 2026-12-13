@@ -157,6 +157,7 @@ fun SearchScreen(
     requestTrigger: Int = 0,
     artistPlayCounts: Map<String, Int> = emptyMap(),
     onOpenArtist: ((ArtistSummary) -> Unit)? = null,
+    onLocalArtistsSheetOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalSepotifyColors.current
@@ -171,6 +172,10 @@ fun SearchScreen(
     var retryTrigger by remember { mutableIntStateOf(0) }
     var showLocalArtistsSheet by remember { mutableStateOf(false) }
     val chipsListState = rememberLazyListState()
+
+    LaunchedEffect(showLocalArtistsSheet) {
+        onLocalArtistsSheetOpenChange(showLocalArtistsSheet)
+    }
 
     LaunchedEffect(searchMode) {
         if (searchMode == SearchMode.NATIONAL_NET) lastOnlineIrNet = true
@@ -379,7 +384,6 @@ fun SearchScreen(
                         .fillMaxWidth()
                         .clip(containerShape)
                         .background(glassSurface)
-                        .border(1.dp, glassBorder, containerShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -764,7 +768,6 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(colors.surfaceCard)
-                            .border(0.75.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -788,7 +791,6 @@ fun SearchScreen(
                                         }
                                         .clip(CircleShape)
                                         .background(colors.accentPrimary.copy(alpha = 0.14f))
-                                        .border(1.dp, colors.accentPrimary.copy(alpha = 0.3f), CircleShape)
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -821,7 +823,6 @@ fun SearchScreen(
                                 }
                                 .clip(CircleShape)
                                 .background(colors.surfaceCard)
-                                .border(1.dp, colors.borderSubtle, CircleShape)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -887,7 +888,6 @@ fun SearchScreen(
                                 }
                                 .clip(CircleShape)
                                 .background(bg)
-                                .border(0.75.dp, border, CircleShape)
                                 .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) {
                             val isFa = LocalAppLanguage.current == AppLanguage.FA
@@ -921,7 +921,6 @@ fun SearchScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(colors.surfaceCard)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
                         .padding(vertical = 44.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -947,7 +946,6 @@ fun SearchScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(colors.surfaceCard)
-                        .border(1.dp, colors.accentPrimary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 24.dp, vertical = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -1008,7 +1006,6 @@ fun SearchScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.surfaceCard)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(24.dp))
                         .padding(vertical = 44.dp, horizontal = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

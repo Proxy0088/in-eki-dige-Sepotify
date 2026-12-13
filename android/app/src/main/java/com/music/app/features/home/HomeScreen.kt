@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -27,6 +28,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -154,6 +156,7 @@ fun HomeScreen(
     onToggleLike: (Track) -> Unit,
     onToggleDownload: (Track) -> Unit,
     onAddToPlaylist: ((Track) -> Unit)? = null,
+    onLocalArtistsSheetOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalSepotifyColors.current
@@ -162,6 +165,10 @@ fun HomeScreen(
     var sortMode by remember { mutableStateOf("recent") }
     var showAllLocalArtists by remember { mutableStateOf(false) }
     var selectedArtistPopup by remember { mutableStateOf<ArtistSummary?>(null) }
+
+    LaunchedEffect(showAllLocalArtists) {
+        onLocalArtistsSheetOpenChange(showAllLocalArtists)
+    }
 
     val allPool = remember(recentTracks, tracks) {
         (recentTracks + tracks).distinctBy { it.id }
@@ -1056,6 +1063,7 @@ fun ArtistDetailSheetModal(
     onToggleLike: (Track) -> Unit,
     onToggleDownload: (Track) -> Unit,
     onAddToPlaylist: ((Track) -> Unit)? = null,
+    onLocalArtistsSheetOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -1409,9 +1417,12 @@ fun AllLocalArtistsModal(
 
     val initialSlidePx = remember(density) { with(density) { 460.dp.toPx() } }
     val dismissThresholdPx = remember(density) { with(density) { 96.dp.toPx() } }
+    val expandThresholdPx = remember(density) { with(density) { 56.dp.toPx() } }
     var sheetHeightPx by remember { mutableFloatStateOf(initialSlidePx) }
     val offsetY = remember { Animatable(initialSlidePx) }
     var isDismissing by remember { mutableStateOf(false) }
+    var isExpandedFull by remember { mutableStateOf(false) }
+    var cumulativeUpDrag by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(Unit) {
         offsetY.animateTo(0f, animationSpec = tween(260, easing = FastOutSlowInEasing))
@@ -1431,9 +1442,14 @@ fun AllLocalArtistsModal(
         if (q.isEmpty()) artists else artists.filter { it.name.lowercase().contains(q) }
     }
 
-    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+    val topCornerRadius by animateDpAsState(
+        targetValue = if (isExpandedFull) 0.dp else 32.dp,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "artists_sheet_corner"
+    )
+    val sheetShape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius, bottomStart = 0.dp, bottomEnd = 0.dp)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .clickable(
@@ -1443,25 +1459,47 @@ fun AllLocalArtistsModal(
             ),
         contentAlignment = Alignment.BottomCenter
     ) {
+        val targetMaxHeight by animateDpAsState(
+            targetValue = if (isExpandedFull) maxHeight else 560.dp,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "artists_sheet_height"
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 560.dp)
+                .heightIn(max = targetMaxHeight)
                 .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height.toFloat() }
                 .graphicsLayer { translationY = offsetY.value.coerceAtLeast(0f) }
                 .clip(sheetShape)
                 .background(colors.surfaceCard)
-                .border(1.dp, colors.borderMedium, sheetShape)
+                .border(if (isExpandedFull) 0.dp else 1.dp, colors.borderMedium, sheetShape)
                 .draggable(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta ->
                         if (!isDismissing) {
-                            scope.launch { offsetY.snapTo((offsetY.value + delta).coerceAtLeast(0f)) }
+                            if (delta < 0f && offsetY.value <= 1f && !isExpandedFull) {
+                                cumulativeUpDrag += -delta
+                                if (cumulativeUpDrag >= expandThresholdPx) {
+                                    isExpandedFull = true
+                                    cumulativeUpDrag = 0f
+                                }
+                            } else {
+                                cumulativeUpDrag = 0f
+                                scope.launch { offsetY.snapTo((offsetY.value + delta).coerceAtLeast(0f)) }
+                            }
                         }
                     },
                     onDragStopped = { velocity ->
                         if (!isDismissing) {
-                            if (offsetY.value > dismissThresholdPx || velocity > 800f) {
+                            if (velocity < -650f && !isExpandedFull) {
+                                isExpandedFull = true
+                                cumulativeUpDrag = 0f
+                            } else if (isExpandedFull && (offsetY.value > dismissThresholdPx * 0.75f || velocity > 650f)) {
+                                isExpandedFull = false
+                                scope.launch {
+                                    offsetY.animateTo(0f, animationSpec = spring(0.82f, 420f))
+                                }
+                            } else if (offsetY.value > dismissThresholdPx || velocity > 800f) {
                                 dismissWithSlide()
                             } else {
                                 scope.launch {
@@ -1469,6 +1507,7 @@ fun AllLocalArtistsModal(
                                 }
                             }
                         }
+                        cumulativeUpDrag = 0f
                     }
                 )
                 .clickable(
@@ -1476,6 +1515,7 @@ fun AllLocalArtistsModal(
                     indication = null,
                     onClick = {}
                 )
+                .then(if (isExpandedFull) Modifier.statusBarsPadding() else Modifier)
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

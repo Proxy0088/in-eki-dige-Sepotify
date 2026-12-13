@@ -12,11 +12,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.abs
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -238,6 +244,12 @@ fun MainAppScreen(
 
     var activeTab by remember { mutableStateOf(NavTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
+    var isLocalArtistsOpen by remember { mutableStateOf(false) }
+    var isMiniPlayerDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(activeTab) {
+        isLocalArtistsOpen = false
+        isMiniPlayerDismissed = false
+    }
     var requestedSearchMode by remember { mutableStateOf<com.music.app.features.search.SearchMode?>(null) }
     var requestedSearchQuery by remember { mutableStateOf<String?>(null) }
     var searchRequestTrigger by remember { mutableStateOf(0) }
@@ -483,10 +495,14 @@ fun MainAppScreen(
                             onPlayTrack = { track ->
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, syncedTracksList)
+                                isMiniPlayerDismissed = false
+                                isPlayerExpanded = true
                             },
                             onPlayQueue = { track, queue ->
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, queue)
+                                isMiniPlayerDismissed = false
+                                isPlayerExpanded = true
                             },
                             onShufflePlay = {
                                 val pool = syncedTracksList.ifEmpty { syncedRecentTracks }
@@ -517,7 +533,8 @@ fun MainAppScreen(
                             onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
-                            }
+                            },
+                            onLocalArtistsSheetOpenChange = { open -> isLocalArtistsOpen = open }
                         )
                     }
 
@@ -533,12 +550,15 @@ fun MainAppScreen(
                                 }
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, queue)
+                                isMiniPlayerDismissed = false
+                                isPlayerExpanded = true
                             },
                             onToggleLike = { track -> handleToggleLike(track) },
                             onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             },
+                            onLocalArtistsSheetOpenChange = { open -> isLocalArtistsOpen = open },
                             recentSearches = recentSearches,
                             onSaveSearchQuery = { query ->
                                 scope.launch { prefsRepo.addRecentSearchQuery(query) }
@@ -553,7 +573,8 @@ fun MainAppScreen(
                             requestedQuery = requestedSearchQuery,
                             requestTrigger = searchRequestTrigger,
                             artistPlayCounts = artistPlayCounts,
-                            onOpenArtist = { artist -> selectedArtist = artist }
+                            onOpenArtist = { artist -> selectedArtist = artist },
+                            onLocalArtistsSheetOpenChange = { open -> isLocalArtistsOpen = open }
                         )
                     }
 
@@ -565,12 +586,15 @@ fun MainAppScreen(
                             onPlayTrack = { track ->
                                 scope.launch { prefsRepo.addRecentTrack(track) }
                                 playerManager.playTrack(track, syncedTracksList)
+                                isMiniPlayerDismissed = false
+                                isPlayerExpanded = true
                             },
                             onToggleLike = { track -> handleToggleLike(track) },
                             onToggleDownload = { track -> handleToggleDownload(track) },
                             onAddToPlaylist = { track ->
                                 trackForPlaylistDialog = track
                             },
+                            onLocalArtistsSheetOpenChange = { open -> isLocalArtistsOpen = open },
                             playlistsMap = playlistsMap,
                             userLibraries = userLibraries.toSet(),
                             onCreatePlaylist = { name ->
@@ -599,7 +623,7 @@ fun MainAppScreen(
 
         // ── Top Glass Capsule (Dock) ──
         AnimatedVisibility(
-            visible = !isPlayerExpanded,
+            visible = !isPlayerExpanded && !isLocalArtistsOpen,
             enter = fadeIn(animationSpec = tween(180)),
             exit = fadeOut(animationSpec = tween(140)),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -638,7 +662,16 @@ fun MainAppScreen(
         // Rise-up animation ONLY modeled on `liquidglass.onemorethink.dev/r/select.json` (GOOEY):
         // swells upward out of the bottom dock seam (`TransformOrigin(0.5f, 1f)`), snaps cleanly with subtle recoil,
         // and sharpens from motion blur as it lands (replays faster in reverse on collapse).
-        val showMiniPlayer = !isPlayerExpanded && displayCurrentTrack != null
+        val showMiniPlayer = !isPlayerExpanded && !isLocalArtistsOpen && !isMiniPlayerDismissed && displayCurrentTrack != null
+        val density = LocalDensity.current
+        val miniSwipeDismissPx = remember(density) { with(density) { 110.dp.toPx() } }
+        val miniSwipeOffScreenPx = remember(density) { with(density) { 440.dp.toPx() } }
+        val miniSwipeX = remember { Animatable(0f) }
+        LaunchedEffect(showMiniPlayer) {
+            if (showMiniPlayer && miniSwipeX.value != 0f) {
+                miniSwipeX.snapTo(0f)
+            }
+        }
         val miniPlayerRise by animateFloatAsState(
             targetValue = if (showMiniPlayer) 1f else 0f,
             animationSpec = if (showMiniPlayer) {
@@ -648,7 +681,8 @@ fun MainAppScreen(
             },
             label = "mini_player_select_rise"
         )
-        val miniPlayerAlpha = (miniPlayerRise / 0.35f).coerceIn(0f, 1f)
+        val miniSwipeFade = (1f - (abs(miniSwipeX.value) / (miniSwipeDismissPx * 1.8f))).coerceIn(0f, 1f)
+        val miniPlayerAlpha = ((miniPlayerRise / 0.35f).coerceIn(0f, 1f)) * miniSwipeFade
         val miniPlayerBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ((1f - miniPlayerRise.coerceIn(0f, 1f)) * 7f).dp
         } else {
@@ -661,9 +695,33 @@ fun MainAppScreen(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 86.dp)
+                    .draggable(
+                        orientation = Orientation.Horizontal,
+                        enabled = showMiniPlayer,
+                        state = rememberDraggableState { delta ->
+                            scope.launch { miniSwipeX.snapTo(miniSwipeX.value + delta) }
+                        },
+                        onDragStopped = { velocity ->
+                            val dismissRight = miniSwipeX.value > miniSwipeDismissPx || velocity > 800f
+                            val dismissLeft = miniSwipeX.value < -miniSwipeDismissPx || velocity < -800f
+                            if (dismissRight || dismissLeft) {
+                                scope.launch {
+                                    val target = if (dismissRight) miniSwipeOffScreenPx else -miniSwipeOffScreenPx
+                                    miniSwipeX.animateTo(target, tween(180, easing = FastOutSlowInEasing))
+                                    isMiniPlayerDismissed = true
+                                    miniSwipeX.snapTo(0f)
+                                }
+                            } else {
+                                scope.launch {
+                                    miniSwipeX.animateTo(0f, spring(0.80f, 420f))
+                                }
+                            }
+                        }
+                    )
                     .graphicsLayer {
                         alpha = miniPlayerAlpha
                         transformOrigin = TransformOrigin(0.5f, 1.0f)
+                        translationX = miniSwipeX.value
                         translationY = (1f - miniPlayerRise) * 44.dp.toPx()
                         scaleX = 0.86f + (0.14f * miniPlayerRise)
                         scaleY = 0.58f + (0.42f * miniPlayerRise)
@@ -687,7 +745,7 @@ fun MainAppScreen(
         }
 
         // ── Bottom Glass Navigation Dock ──
-        val showBottomNav = !isPlayerExpanded
+        val showBottomNav = !isPlayerExpanded && !isLocalArtistsOpen
         val bottomNavAlpha by animateFloatAsState(
             targetValue = if (showBottomNav) 1f else 0f,
             animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
@@ -786,6 +844,8 @@ fun MainAppScreen(
                 scope.launch { prefsRepo.addRecentTrack(track) }
                 playerManager.playTrack(track, queue)
                 selectedArtist = null
+                isMiniPlayerDismissed = false
+                isPlayerExpanded = true
             },
             onToggleLike = { track ->
                 scope.launch { prefsRepo.toggleLike(track.id) }
