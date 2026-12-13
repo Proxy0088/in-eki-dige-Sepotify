@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -61,9 +62,9 @@ object OnlineMusicService {
         Log.e("OnlineMusicService", "search initiated: query='$trimmed', isNationalNet=$isNationalNet")
 
         if (isNationalNet) {
-            val musicDelResults = searchMusicDel(trimmed)
-            if (musicDelResults.isNotEmpty()) {
-                return@withContext musicDelResults
+            val irNetResults = searchIrNetAllSources(trimmed)
+            if (irNetResults.isNotEmpty()) {
+                return@withContext irNetResults
             }
             return@withContext filterVerifiedIranCatalog(trimmed)
         }
@@ -152,6 +153,264 @@ object OnlineMusicService {
             tracks
         } catch (e: Exception) {
             android.util.Log.e("OnlineMusicService", "searchITunes exception: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    private val fastOpenClient = VpnResilientHttp.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .build()
+
+    private fun decodeHtmlEntities(text: String): String {
+        return text
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .trim()
+    }
+
+    /**
+     * Searches all free, direct-streaming music sources in IR Net mode:
+     * MusicDel (Persian), Saavn Open Catalog (Global Pop/Commercial 320kbps AAC),
+     * Audius (Open Electronic/Remixes/Indie), and Internet Archive (Classical/Live/World).
+     */
+    suspend fun searchIrNetAllSources(query: String): List<Track> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+
+        val isPersian = isPersianText(trimmed)
+        coroutineScope {
+            val musicDelDef = async { searchMusicDel(trimmed) }
+            val saavnDef = async { searchSaavnOpen(trimmed, limit = 12) }
+            val audiusDef = async { searchAudiusOpen(trimmed, limit = 10) }
+            val archiveDef = async { searchArchiveOrgAudio(trimmed, limit = 4) }
+
+            val musicDel = try { musicDelDef.await() } catch (_: Exception) { emptyList() }
+            val saavn = try { saavnDef.await() } catch (_: Exception) { emptyList() }
+            val audius = try { audiusDef.await() } catch (_: Exception) { emptyList() }
+            val archive = try { archiveDef.await() } catch (_: Exception) { emptyList() }
+
+            val ordered = if (isPersian) {
+                musicDel + saavn + audius + archive
+            } else {
+                saavn + audius + musicDel + archive
+            }
+
+            val seen = mutableSetOf<String>()
+            ordered.filter { track ->
+                val key = "${track.title.lowercase().trim()}:::${track.artist.lowercase().trim()}"
+                seen.add(key)
+            }
+        }
+    }
+
+    suspend fun searchSaavnOpen(query: String, limit: Int = 12): List<Track> = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val url = "https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=$encoded&limit=$limit"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            fastOpenClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@withContext emptyList()
+                val results = JSONObject(body).optJSONObject("data")?.optJSONArray("results")
+                    ?: return@withContext emptyList()
+                val tracks = mutableListOf<Track>()
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val downloadArr = item.optJSONArray("downloadUrl") ?: continue
+                    var bestUrl = ""
+                    for (j in downloadArr.length() - 1 downTo 0) {
+                        val link = downloadArr.optJSONObject(j)?.optString("link").orEmpty()
+                        if (link.startsWith("http")) {
+                            bestUrl = link
+                            break
+                        }
+                    }
+                    if (bestUrl.isBlank()) continue
+
+                    val imageArr = item.optJSONArray("image")
+                    var coverUrl: String? = null
+                    if (imageArr != null) {
+                        for (j in imageArr.length() - 1 downTo 0) {
+                            val link = imageArr.optJSONObject(j)?.optString("link").orEmpty()
+                            if (link.startsWith("http")) {
+                                coverUrl = link
+                                break
+                            }
+                        }
+                    }
+
+                    val title = decodeHtmlEntities(item.optString("name", "Unknown"))
+                    val artist = decodeHtmlEntities(item.optString("primaryArtists", "Artist"))
+                        .ifBlank { "Artist" }
+                    val album = decodeHtmlEntities(
+                        item.optJSONObject("album")?.optString("name").orEmpty()
+                    ).ifBlank { "Global Catalog" }
+                    val duration = item.optString("duration", "180").toIntOrNull()
+                        ?: item.optInt("duration", 180)
+                    val id = item.optString("id", "saavn-$i")
+
+                    tracks.add(
+                        Track(
+                            id = "saavn-$id",
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            duration = duration,
+                            url = bestUrl,
+                            coverUrl = coverUrl,
+                            isLiked = false,
+                            isDownloaded = false,
+                            isNationalNet = true,
+                            collection = "Saavn Open"
+                        )
+                    )
+                }
+                tracks
+            }
+        } catch (e: Exception) {
+            Log.w("OnlineMusicService", "Saavn search failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun searchAudiusOpen(query: String, limit: Int = 10): List<Track> = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val url = "https://discoveryprovider.audius.co/v1/tracks/search?query=$encoded&app_name=Sepotify"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            fastOpenClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@withContext emptyList()
+                val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
+                val tracks = mutableListOf<Track>()
+                val count = minOf(data.length(), limit)
+                for (i in 0 until count) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id").trim()
+                    if (id.isEmpty()) continue
+                    val title = item.optString("title", "Unknown").trim()
+                    val artist = item.optJSONObject("user")?.optString("name", "Artist")?.trim()
+                        ?.ifEmpty { "Artist" } ?: "Artist"
+                    val duration = item.optInt("duration", 180)
+                    val artworkObj = item.optJSONObject("artwork")
+                    val coverUrl = artworkObj?.optString("480x480")?.takeIf { it.startsWith("http") }
+                        ?: artworkObj?.optString("150x150")?.takeIf { it.startsWith("http") }
+                    val streamUrl = "https://discoveryprovider.audius.co/v1/tracks/$id/stream?app_name=Sepotify"
+
+                    tracks.add(
+                        Track(
+                            id = "audius-$id",
+                            title = title,
+                            artist = artist,
+                            album = "Audius",
+                            duration = duration,
+                            url = streamUrl,
+                            coverUrl = coverUrl,
+                            isLiked = false,
+                            isDownloaded = false,
+                            isNationalNet = true,
+                            collection = "Audius Open"
+                        )
+                    )
+                }
+                tracks
+            }
+        } catch (e: Exception) {
+            Log.w("OnlineMusicService", "Audius search failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun searchArchiveOrgAudio(query: String, limit: Int = 4): List<Track> = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val url = "https://archive.org/advancedsearch.php?q=($encoded)+AND+mediatype:(audio)+AND+format:(VBR+MP3)&fl[]=identifier,title,creator&rows=$limit&output=json"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            val docs = fastOpenClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@withContext emptyList()
+                JSONObject(body).optJSONObject("response")?.optJSONArray("docs")
+                    ?: return@withContext emptyList()
+            }
+
+            coroutineScope {
+                val jobs = (0 until docs.length()).map { i ->
+                    async {
+                        val doc = docs.optJSONObject(i) ?: return@async null
+                        val identifier = doc.optString("identifier").trim()
+                        if (identifier.isEmpty()) return@async null
+                        val metaReq = Request.Builder()
+                            .url("https://archive.org/metadata/$identifier/files")
+                            .header("Accept", "application/json")
+                            .header("User-Agent", USER_AGENT)
+                            .build()
+                        val filesArr = fastOpenClient.newCall(metaReq).execute().use { mResp ->
+                            if (!mResp.isSuccessful) return@async null
+                            val mBody = mResp.body?.string().orEmpty()
+                            if (mBody.isBlank()) return@async null
+                            JSONObject(mBody).optJSONArray("result") ?: return@async null
+                        }
+                        var mp3Name: String? = null
+                        var mp3Duration = 180
+                        for (fIdx in 0 until filesArr.length()) {
+                            val f = filesArr.optJSONObject(fIdx) ?: continue
+                            val name = f.optString("name")
+                            if (name.endsWith(".mp3", ignoreCase = true)) {
+                                mp3Name = name
+                                mp3Duration = f.optString("length", "180").toDoubleOrNull()?.toInt() ?: 180
+                                break
+                            }
+                        }
+                        if (mp3Name.isNullOrBlank()) return@async null
+                        val encodedFile = URLEncoder.encode(mp3Name, "UTF-8").replace("+", "%20")
+                        val streamUrl = "https://archive.org/download/$identifier/$encodedFile"
+                        val title = doc.optString("title").ifBlank { identifier }
+                        val creatorRaw = doc.opt("creator")
+                        val artist = when (creatorRaw) {
+                            is JSONArray -> creatorRaw.optString(0, "Internet Archive")
+                            is String -> creatorRaw
+                            else -> "Internet Archive"
+                        }.ifBlank { "Internet Archive" }
+
+                        Track(
+                            id = "archive-$identifier",
+                            title = title,
+                            artist = artist,
+                            album = "Internet Archive",
+                            duration = mp3Duration,
+                            url = streamUrl,
+                            coverUrl = "https://archive.org/services/img/$identifier",
+                            isLiked = false,
+                            isDownloaded = false,
+                            isNationalNet = true,
+                            collection = "Archive.org"
+                        )
+                    }
+                }
+                jobs.mapNotNull { try { it.await() } catch (_: Exception) { null } }
+            }
+        } catch (e: Exception) {
+            Log.w("OnlineMusicService", "Archive.org search failed: ${e.message}")
             emptyList()
         }
     }
@@ -298,17 +557,25 @@ object OnlineMusicService {
      * - MusicDel songs: Scraped direct 320kbps mp3.
      */
     suspend fun resolveTrackAudio(track: Track, forceRefresh: Boolean = false): Track = withContext(Dispatchers.IO) {
-        // Direct local or resolved static URLs
-        if (track.url.endsWith(".mp3", ignoreCase = true) ||
-            track.url.contains(".mp3?", ignoreCase = true) ||
-            track.url.startsWith("content://") ||
-            track.url.startsWith("file://")
+        // Direct local or already-resolved static audio stream URLs
+        val lowerUrl = track.url.lowercase()
+        if (lowerUrl.endsWith(".mp3") || lowerUrl.contains(".mp3?") ||
+            lowerUrl.endsWith(".mp4") || lowerUrl.contains(".mp4?") ||
+            lowerUrl.endsWith(".m4a") || lowerUrl.contains(".m4a?") ||
+            lowerUrl.endsWith(".aac") || lowerUrl.contains(".aac?") ||
+            lowerUrl.endsWith(".ogg") || lowerUrl.contains(".ogg?") ||
+            lowerUrl.endsWith(".flac") || lowerUrl.contains(".flac?") ||
+            lowerUrl.contains("discoveryprovider.audius.co/") ||
+            lowerUrl.contains("aac.saavncdn.com/") ||
+            lowerUrl.contains("archive.org/download/") ||
+            lowerUrl.startsWith("content://") ||
+            lowerUrl.startsWith("file://")
         ) {
             return@withContext track
         }
 
         // MusicDel MP3 post resolution (National Net mode)
-        if (track.isNationalNet || track.url.startsWith("https://musicdel.ir") || track.url.contains("single-tracks")) {
+        if (lowerUrl.contains("musicdel.ir") || lowerUrl.contains("single-tracks")) {
             val directMp3 = resolveMusicDelMp3(track.url)
             if (directMp3 != null) {
                 return@withContext track.copy(url = directMp3)
