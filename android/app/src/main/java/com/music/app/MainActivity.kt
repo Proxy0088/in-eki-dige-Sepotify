@@ -665,24 +665,27 @@ fun MainAppScreen(
         val miniSwipeDismissPx = remember(density) { with(density) { 110.dp.toPx() } }
         val miniSwipeOffScreenPx = remember(density) { with(density) { 440.dp.toPx() } }
         val miniSwipeX = remember { Animatable(0f) }
+        var miniDismissedBySwipe by remember { mutableStateOf(false) }
+        val miniPlayerRise = remember { Animatable(if (showMiniPlayer) 1f else 0f) }
+
         LaunchedEffect(showMiniPlayer) {
-            if (showMiniPlayer && miniSwipeX.value != 0f) {
+            if (showMiniPlayer) {
+                miniDismissedBySwipe = false
                 miniSwipeX.snapTo(0f)
+                miniPlayerRise.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 290f))
+            } else {
+                if (miniDismissedBySwipe) {
+                    miniPlayerRise.snapTo(0f)
+                    miniSwipeX.snapTo(0f)
+                } else {
+                    miniPlayerRise.animateTo(0f, spring(dampingRatio = 0.94f, stiffness = 540f))
+                }
             }
         }
-        val miniPlayerRise by animateFloatAsState(
-            targetValue = if (showMiniPlayer) 1f else 0f,
-            animationSpec = if (showMiniPlayer) {
-                spring(dampingRatio = 0.78f, stiffness = 290f)
-            } else {
-                spring(dampingRatio = 0.94f, stiffness = 540f)
-            },
-            label = "mini_player_select_rise"
-        )
         val miniSwipeFade = (1f - (abs(miniSwipeX.value) / (miniSwipeDismissPx * 1.8f))).coerceIn(0f, 1f)
-        val miniPlayerAlpha = ((miniPlayerRise / 0.35f).coerceIn(0f, 1f)) * miniSwipeFade
+        val miniPlayerAlpha = ((miniPlayerRise.value / 0.35f).coerceIn(0f, 1f)) * miniSwipeFade
         val miniPlayerBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ((1f - miniPlayerRise.coerceIn(0f, 1f)) * 7f).dp
+            ((1f - miniPlayerRise.value.coerceIn(0f, 1f)) * 7f).dp
         } else {
             0.dp
         }
@@ -706,8 +709,8 @@ fun MainAppScreen(
                                 scope.launch {
                                     val target = if (dismissRight) miniSwipeOffScreenPx else -miniSwipeOffScreenPx
                                     miniSwipeX.animateTo(target, tween(180, easing = FastOutSlowInEasing))
+                                    miniDismissedBySwipe = true
                                     isMiniPlayerDismissed = true
-                                    miniSwipeX.snapTo(0f)
                                 }
                             } else {
                                 scope.launch {
@@ -720,9 +723,9 @@ fun MainAppScreen(
                         alpha = miniPlayerAlpha
                         transformOrigin = TransformOrigin(0.5f, 1.0f)
                         translationX = miniSwipeX.value
-                        translationY = (1f - miniPlayerRise) * 44.dp.toPx()
-                        scaleX = 0.86f + (0.14f * miniPlayerRise)
-                        scaleY = 0.58f + (0.42f * miniPlayerRise)
+                        translationY = (1f - miniPlayerRise.value) * 44.dp.toPx()
+                        scaleX = 0.86f + (0.14f * miniPlayerRise.value)
+                        scaleY = 0.58f + (0.42f * miniPlayerRise.value)
                     }
                     .then(
                         if (miniPlayerBlurDp > 0.5.dp) Modifier.blur(miniPlayerBlurDp) else Modifier

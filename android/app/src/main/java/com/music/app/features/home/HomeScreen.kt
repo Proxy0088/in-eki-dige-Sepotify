@@ -1424,6 +1424,7 @@ fun AllLocalArtistsModal(
     var isDismissing by remember { mutableStateOf(false) }
     var isExpandedFull by remember { mutableStateOf(false) }
     var cumulativeUpDrag by remember { mutableFloatStateOf(0f) }
+    var cumulativeDownDrag by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(Unit) {
         offsetY.animateTo(0f, animationSpec = tween(260, easing = FastOutSlowInEasing))
@@ -1443,9 +1444,10 @@ fun AllLocalArtistsModal(
         if (q.isEmpty()) artists else artists.filter { it.name.lowercase().contains(q) }
     }
 
+    val smoothOutEase = remember { androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val topCornerRadius by animateDpAsState(
         targetValue = if (isExpandedFull) 0.dp else 32.dp,
-        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        animationSpec = tween(240, easing = smoothOutEase),
         label = "artists_sheet_corner"
     )
     val sheetShape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius, bottomStart = 0.dp, bottomEnd = 0.dp)
@@ -1462,7 +1464,7 @@ fun AllLocalArtistsModal(
     ) {
         val targetMaxHeight by animateDpAsState(
             targetValue = if (isExpandedFull) maxHeight else 560.dp,
-            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            animationSpec = tween(250, easing = smoothOutEase),
             label = "artists_sheet_height"
         )
         Column(
@@ -1478,7 +1480,17 @@ fun AllLocalArtistsModal(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta ->
                         if (!isDismissing) {
-                            if (delta < 0f && offsetY.value <= 1f && !isExpandedFull) {
+                            if (isExpandedFull) {
+                                if (delta > 0f) {
+                                    cumulativeDownDrag += delta
+                                    if (cumulativeDownDrag >= expandThresholdPx) {
+                                        isExpandedFull = false
+                                        cumulativeDownDrag = 0f
+                                    }
+                                } else {
+                                    cumulativeDownDrag = 0f
+                                }
+                            } else if (delta < 0f && offsetY.value <= 1f) {
                                 cumulativeUpDrag += -delta
                                 if (cumulativeUpDrag >= expandThresholdPx) {
                                     isExpandedFull = true
@@ -1492,14 +1504,12 @@ fun AllLocalArtistsModal(
                     },
                     onDragStopped = { velocity ->
                         if (!isDismissing) {
-                            if (velocity < -650f && !isExpandedFull) {
-                                isExpandedFull = true
-                                cumulativeUpDrag = 0f
-                            } else if (isExpandedFull && (offsetY.value > dismissThresholdPx * 0.75f || velocity > 650f)) {
-                                isExpandedFull = false
-                                scope.launch {
-                                    offsetY.animateTo(0f, animationSpec = spring(0.82f, 420f))
+                            if (isExpandedFull) {
+                                if (velocity > 600f || cumulativeDownDrag >= expandThresholdPx * 0.6f) {
+                                    isExpandedFull = false
                                 }
+                            } else if (velocity < -650f) {
+                                isExpandedFull = true
                             } else if (offsetY.value > dismissThresholdPx || velocity > 800f) {
                                 dismissWithSlide()
                             } else {
@@ -1509,6 +1519,7 @@ fun AllLocalArtistsModal(
                             }
                         }
                         cumulativeUpDrag = 0f
+                        cumulativeDownDrag = 0f
                     }
                 )
                 .clickable(

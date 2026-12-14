@@ -345,421 +345,34 @@ fun SearchScreen(
         focusManager.clearFocus()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(isSearchExpanded) {
-                if (isSearchExpanded) {
-                    detectTapGestures(onTap = {
-                        isSearchExpanded = false
-                        focusManager.clearFocus()
-                    })
-                }
-            }
-    ) {
+    val backdropBlur by animateDpAsState(
+        targetValue = if (isSearchExpanded) 10.dp else 0.dp,
+        animationSpec = tween(250, easing = smoothOutEase),
+        label = "search_backdrop_blur"
+    )
+    val backdropScrim by animateColorAsState(
+        targetValue = if (isSearchExpanded) Color.Black.copy(alpha = 0.42f) else Color.Transparent,
+        animationSpec = tween(250, easing = smoothOutEase),
+        label = "search_backdrop_scrim"
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = searchTopInset, bottom = 182.dp, start = 16.dp, end = 16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlur > 0.2.dp) {
+                    Modifier.blur(backdropBlur)
+                } else {
+                    Modifier
+                }
+            ),
+        contentPadding = PaddingValues(top = searchTopInset + 64.dp, bottom = 182.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // ── 1. Unified Expandable Liquid Glass Search Bar (Stitch + transitions.dev) ──
+        // ── 1. Device Controls & Genre Chips ──
         item(key = "search_controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val containerShape = RoundedCornerShape(24.dp)
-                val glassSurface = if (isDark) Color(0xBD1C1C22) else Color(0xB8FFFFFF)
-                val glassBorder by animateColorAsState(
-                    targetValue = if (isSearchExpanded || query.isNotEmpty()) {
-                        colors.accentPrimary.copy(alpha = 0.45f)
-                    } else if (isDark) {
-                        Color.White.copy(alpha = 0.14f)
-                    } else {
-                        Color.White.copy(alpha = 0.72f)
-                    },
-                    animationSpec = tween(250, easing = smoothOutEase),
-                    label = "search_container_border"
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(containerShape)
-                        .background(glassSurface)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { /* consume click inside container */ }
-                ) {
-                    // Top Input Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = strings.searchDesc,
-                            tint = if (isSearchExpanded || query.isNotEmpty()) colors.accentPrimary else colors.textMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = if (isFa) {
-                                        "جست‌وجوی آهنگ، خواننده یا فایل‌های دستگاه..."
-                                    } else {
-                                        "Search songs, artists, or local files..."
-                                    },
-                                    fontSize = 14.sp,
-                                    color = colors.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                textStyle = TextStyle(
-                                    fontFamily = UbuntuFontFamily,
-                                    color = colors.textPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                cursorBrush = SolidColor(colors.accentPrimary),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { submitSearchAction() }),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onFocusChanged { focusState ->
-                                        if (focusState.isFocused) {
-                                            isSearchExpanded = true
-                                        }
-                                    }
-                            )
-                        }
-
-                        if (isSearchExpanded || query.isNotEmpty()) {
-                            IconButton(
-                                onClick = {
-                                    if (query.isNotEmpty()) {
-                                        query = ""
-                                    } else {
-                                        isSearchExpanded = false
-                                        focusManager.clearFocus()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = strings.clearDesc,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // Submit circular primary button (matching HTML arrow_forward)
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .tactileClickable(pressedScale = 0.90f) { submitSearchAction() }
-                                .clip(CircleShape)
-                                .background(colors.accessibleRed),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = strings.searchDesc,
-                                tint = Color.White,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-
-                    // Expanded Panel (transitions.dev 21-accordion: 250ms cubic-bezier(0.22, 1, 0.36, 1) + 2dp blur)
-                    val panelBlur by animateFloatAsState(
-                        targetValue = if (isSearchExpanded) 0f else 2f,
-                        animationSpec = tween(250, easing = smoothOutEase),
-                        label = "panel_blur"
-                    )
-                    AnimatedVisibility(
-                        visible = isSearchExpanded,
-                        enter = expandVertically(
-                            animationSpec = tween(250, easing = smoothOutEase)
-                        ) + fadeIn(animationSpec = tween(250, easing = smoothOutEase)),
-                        exit = shrinkVertically(
-                            animationSpec = tween(250, easing = smoothOutEase)
-                        ) + fadeOut(animationSpec = tween(250, easing = smoothOutEase))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && panelBlur > 0.1f) {
-                                        Modifier.blur(panelBlur.dp)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        ) {
-                            HorizontalDivider(
-                                thickness = 0.75.dp,
-                                color = colors.borderSubtle.copy(alpha = 0.55f)
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // 2-Mode Segmented Pill (Online vs Device) with transitions.dev 16-tabs-sliding
-                                val trackBg = if (isDark) {
-                                    Color(0xB326262C)
-                                } else {
-                                    Color(0xB3EFEFF4)
-                                }
-                                val activeTabIndex = if (isDeviceMode) 1 else 0
-                                val activePillColor by animateColorAsState(
-                                    targetValue = if (isDeviceMode) {
-                                        if (isDark) Color(0xFF6CD6DB) else Color(0xFF00676A)
-                                    } else {
-                                        colors.accessibleRed
-                                    },
-                                    animationSpec = tween(250, easing = smoothOutEase),
-                                    label = "mode_pill_color"
-                                )
-
-                                BoxWithConstraints(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(CircleShape)
-                                        .background(trackBg)
-                                        .padding(4.dp)
-                                ) {
-                                    val tabWidth = maxWidth / 2
-                                    val pillOffset by animateDpAsState(
-                                        targetValue = tabWidth * activeTabIndex,
-                                        animationSpec = tween(250, easing = smoothOutEase),
-                                        label = "mode_pill_slide"
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = pillOffset)
-                                            .width(tabWidth)
-                                            .height(34.dp)
-                                            .clip(CircleShape)
-                                            .background(activePillColor)
-                                    )
-                                    Row(modifier = Modifier.fillMaxWidth()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(34.dp)
-                                                .clip(CircleShape)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {
-                                                    searchMode = if (lastOnlineIrNet) SearchMode.NATIONAL_NET else SearchMode.ONLINE
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = if (isFa) "آنلاین" else "Online",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (!isDeviceMode) Color.White else colors.textSecondary
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(34.dp)
-                                                .clip(CircleShape)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {
-                                                    searchMode = SearchMode.LOCAL
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = if (isFa) "دستگاه" else "Device",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isDeviceMode) {
-                                                    if (isDark) Color(0xFF003739) else Color.White
-                                                } else {
-                                                    colors.textSecondary
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // IR Net Toggle Row inside Online Mode
-                                AnimatedVisibility(
-                                    visible = !isDeviceMode,
-                                    enter = expandVertically(tween(220, easing = smoothOutEase)) + fadeIn(tween(200)),
-                                    exit = shrinkVertically(tween(180, easing = smoothOutEase)) + fadeOut(tween(150))
-                                ) {
-                                    val irToggleBg by animateColorAsState(
-                                        targetValue = if (isIrNetOn) {
-                                            colors.actionBlue
-                                        } else if (isDark) {
-                                            Color(0xFF26262C)
-                                        } else {
-                                            Color(0xFFEFEFF4)
-                                        },
-                                        animationSpec = tween(200, easing = smoothOutEase),
-                                        label = "irnet_toggle_bg"
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(if (isDark) Color(0xB31C1C21) else Color(0xB3FFFFFF))
-                                            .clickable {
-                                                val next = !isIrNetOn
-                                                lastOnlineIrNet = next
-                                                searchMode = if (next) SearchMode.NATIONAL_NET else SearchMode.ONLINE
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Public,
-                                                contentDescription = null,
-                                                tint = colors.actionBlue,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = if (isFa) "جست‌وجو در نت ملی (IR Net)" else "IR Net Mode",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = colors.textPrimary
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(irToggleBg)
-                                                .padding(horizontal = 12.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = if (isIrNetOn) {
-                                                    if (isFa) "روشن" else "ON"
-                                                } else {
-                                                    if (isFa) "خاموش" else "OFF"
-                                                },
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isIrNetOn) Color.White else colors.textSecondary
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // 5 Most Recent Searches
-                                val topRecent = recentSearches.take(5)
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = if (isFa) "۵ جست‌وجوی اخیر" else "Recent Searches",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = colors.textSecondary
-                                        )
-                                        Text(
-                                            text = topRecent.size.toString(),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = colors.textSecondary
-                                        )
-                                    }
-
-                                    if (topRecent.isEmpty()) {
-                                        Text(
-                                            text = if (isFa) "هنوز جست‌وجویی ثبت نشده" else "No recent searches yet",
-                                            fontSize = 12.sp,
-                                            color = colors.textMuted,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                                        )
-                                    } else {
-                                        topRecent.forEach { term ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .clickable {
-                                                        query = term
-                                                        onSaveSearchQuery?.invoke(term)
-                                                        retryTrigger++
-                                                        isSearchExpanded = false
-                                                        focusManager.clearFocus()
-                                                    }
-                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.History,
-                                                        contentDescription = null,
-                                                        tint = colors.textSecondary,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Text(
-                                                        text = term,
-                                                        fontSize = 14.sp,
-                                                        color = colors.textPrimary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                                if (onRemoveRecentSearch != null) {
-                                                    IconButton(
-                                                        onClick = { onRemoveRecentSearch(term) },
-                                                        modifier = Modifier.size(26.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Close,
-                                                            contentDescription = strings.removeDesc,
-                                                            tint = colors.textSecondary,
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // Device Audio Sort Toggle (Download Time default <-> Recently Played) + Local Artists trigger
                 if (searchMode == SearchMode.LOCAL) {
@@ -1027,6 +640,411 @@ fun SearchScreen(
                         color = colors.textSecondary,
                         textAlign = TextAlign.Center
                     )
+                }
+            }
+        }
+    }
+
+    // Dim scrim behind the expanded search bar (transitions.dev 250ms smooth-out)
+    if (isSearchExpanded || backdropScrim.alpha > 0.01f) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(backdropScrim)
+                .then(
+                    if (isSearchExpanded) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            isSearchExpanded = false
+                            focusManager.clearFocus()
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        )
+    }
+
+    // ── Unified Expandable Liquid Glass Search Bar floating above the dim+blur backdrop ──
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = searchTopInset, start = 16.dp, end = 16.dp)
+    ) {
+        val containerShape = RoundedCornerShape(24.dp)
+        val glassSurface = if (isDark) Color(0xDB1C1C22) else Color(0xD8FFFFFF)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(containerShape)
+                .background(glassSurface)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { /* consume click inside container */ }
+        ) {
+            // Top Input Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = strings.searchDesc,
+                    tint = if (isSearchExpanded || query.isNotEmpty()) colors.accentPrimary else colors.textMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = if (isFa) {
+                                "جست‌وجوی آهنگ، خواننده یا فایل‌های دستگاه..."
+                            } else {
+                                "Search songs, artists, or local files..."
+                            },
+                            fontSize = 14.sp,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        textStyle = TextStyle(
+                            fontFamily = UbuntuFontFamily,
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        cursorBrush = SolidColor(colors.accentPrimary),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submitSearchAction() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    isSearchExpanded = true
+                                }
+                            }
+                    )
+                }
+
+                if (isSearchExpanded || query.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            if (query.isNotEmpty()) {
+                                query = ""
+                            } else {
+                                isSearchExpanded = false
+                                focusManager.clearFocus()
+                            }
+                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.clearDesc,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Submit circular primary button (matching HTML arrow_forward)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .tactileClickable(pressedScale = 0.90f) { submitSearchAction() }
+                        .clip(CircleShape)
+                        .background(colors.accessibleRed),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = strings.searchDesc,
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            // Expanded Panel (transitions.dev 21-accordion: 250ms cubic-bezier(0.22, 1, 0.36, 1) + 2dp blur)
+            val panelBlur by animateFloatAsState(
+                targetValue = if (isSearchExpanded) 0f else 2f,
+                animationSpec = tween(250, easing = smoothOutEase),
+                label = "panel_blur"
+            )
+            AnimatedVisibility(
+                visible = isSearchExpanded,
+                enter = expandVertically(
+                    animationSpec = tween(250, easing = smoothOutEase)
+                ) + fadeIn(animationSpec = tween(250, easing = smoothOutEase)),
+                exit = shrinkVertically(
+                    animationSpec = tween(250, easing = smoothOutEase)
+                ) + fadeOut(animationSpec = tween(250, easing = smoothOutEase))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && panelBlur > 0.1f) {
+                                Modifier.blur(panelBlur.dp)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 2-Mode Segmented Pill (Online vs Device) with transitions.dev 16-tabs-sliding
+                    val trackBg = if (isDark) {
+                        Color(0xB326262C)
+                    } else {
+                        Color(0xB3EFEFF4)
+                    }
+                    val activeTabIndex = if (isDeviceMode) 1 else 0
+                    val activePillColor by animateColorAsState(
+                        targetValue = if (isDeviceMode) {
+                            if (isDark) Color(0xFF6CD6DB) else Color(0xFF00676A)
+                        } else {
+                            colors.accessibleRed
+                        },
+                        animationSpec = tween(250, easing = smoothOutEase),
+                        label = "mode_pill_color"
+                    )
+
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(trackBg)
+                            .padding(4.dp)
+                    ) {
+                        val tabWidth = maxWidth / 2
+                        val pillOffset by animateDpAsState(
+                            targetValue = tabWidth * activeTabIndex,
+                            animationSpec = tween(250, easing = smoothOutEase),
+                            label = "mode_pill_slide"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = pillOffset)
+                                .width(tabWidth)
+                                .height(34.dp)
+                                .clip(CircleShape)
+                                .background(activePillColor)
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        searchMode = if (lastOnlineIrNet) SearchMode.NATIONAL_NET else SearchMode.ONLINE
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isFa) "آنلاین" else "Online",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (!isDeviceMode) Color.White else colors.textSecondary
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        searchMode = SearchMode.LOCAL
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isFa) "دستگاه" else "Device",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDeviceMode) {
+                                        if (isDark) Color(0xFF003739) else Color.White
+                                    } else {
+                                        colors.textSecondary
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // IR Net Toggle Row inside Online Mode
+                    AnimatedVisibility(
+                        visible = !isDeviceMode,
+                        enter = expandVertically(tween(220, easing = smoothOutEase)) + fadeIn(tween(200)),
+                        exit = shrinkVertically(tween(180, easing = smoothOutEase)) + fadeOut(tween(150))
+                    ) {
+                        val irToggleBg by animateColorAsState(
+                            targetValue = if (isIrNetOn) {
+                                colors.actionBlue
+                            } else if (isDark) {
+                                Color(0xFF26262C)
+                            } else {
+                                Color(0xFFEFEFF4)
+                            },
+                            animationSpec = tween(200, easing = smoothOutEase),
+                            label = "irnet_toggle_bg"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (isDark) Color(0xB31C1C21) else Color(0xB3FFFFFF))
+                                .clickable {
+                                    val next = !isIrNetOn
+                                    lastOnlineIrNet = next
+                                    searchMode = if (next) SearchMode.NATIONAL_NET else SearchMode.ONLINE
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Public,
+                                    contentDescription = null,
+                                    tint = colors.actionBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (isFa) "جست‌وجو در نت ملی (IR Net)" else "IR Net Mode",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textPrimary
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(irToggleBg)
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (isIrNetOn) {
+                                        if (isFa) "روشن" else "ON"
+                                    } else {
+                                        if (isFa) "خاموش" else "OFF"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isIrNetOn) Color.White else colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    // 5 Most Recent Searches
+                    val topRecent = recentSearches.take(5)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isFa) "۵ جست‌وجوی اخیر" else "Recent Searches",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textSecondary
+                            )
+                            Text(
+                                text = topRecent.size.toString(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textSecondary
+                            )
+                        }
+
+                        if (topRecent.isEmpty()) {
+                            Text(
+                                text = if (isFa) "هنوز جست‌وجویی ثبت نشده" else "No recent searches yet",
+                                fontSize = 12.sp,
+                                color = colors.textMuted,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                            )
+                        } else {
+                            topRecent.forEach { term ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            query = term
+                                            onSaveSearchQuery?.invoke(term)
+                                            retryTrigger++
+                                            isSearchExpanded = false
+                                            focusManager.clearFocus()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.History,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = term,
+                                            fontSize = 14.sp,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (onRemoveRecentSearch != null) {
+                                        IconButton(
+                                            onClick = { onRemoveRecentSearch(term) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = strings.removeDesc,
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

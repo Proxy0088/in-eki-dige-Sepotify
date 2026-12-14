@@ -101,7 +101,13 @@ fun MusicRow(
             .tactileClickable(pressedScale = 0.98f) { onPlay(track) }
             .clip(rowShape)
             .background(rowBackground)
-            .border(if (isCurrent) 1.dp else 0.5.dp, rowBorderColor, rowShape)
+            .then(
+                if (!colors.isDark) {
+                    Modifier.border(if (isCurrent) 1.dp else 0.5.dp, rowBorderColor, rowShape)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
