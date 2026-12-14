@@ -79,7 +79,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.app.core.data.UserPreferencesRepository
 import com.music.app.core.designsystem.components.BottomNav
 import com.music.app.core.designsystem.components.GlassToastManager
-import com.music.app.core.designsystem.components.ShimmerAuroraBackground
 import com.music.app.core.designsystem.components.GlassToastType
 import com.music.app.core.designsystem.components.GlassToaster
 import com.music.app.core.designsystem.components.NavTab
@@ -443,7 +442,6 @@ fun MainAppScreen(
                 .haze(state = rootHazeState)
                 .background(if (isDarkTheme) BackgroundDark else BackgroundLight)
         ) {
-            ShimmerAuroraBackground()
             AnimatedContent(
                 targetState = activeTab,
                 transitionSpec = {

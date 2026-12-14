@@ -108,7 +108,6 @@ import coil.request.SuccessResult
 import com.music.app.core.designsystem.components.GlassDropdownMenu
 import com.music.app.core.designsystem.components.GlassMenuItem
 import com.music.app.core.designsystem.components.MusicRow
-import com.music.app.core.designsystem.components.ShimmerAuroraBackground
 import com.music.app.core.designsystem.components.rememberGlassMenuState
 import com.music.app.core.designsystem.localization.AppLanguage
 import com.music.app.core.designsystem.localization.LocalAppLanguage
@@ -1120,25 +1119,6 @@ fun ArtistDetailSheetModal(
 
             val colors = LocalSepotifyColors.current
             val heroShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
-            val heroShimmerTransition = rememberInfiniteTransition(label = "artist_hero_shimmer")
-            val heroShimmerScale by heroShimmerTransition.animateFloat(
-                initialValue = 1.1f,
-                targetValue = 1.2f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(5000, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "hero_shimmer_scale"
-            )
-            val heroShimmerAlpha by heroShimmerTransition.animateFloat(
-                initialValue = 0.16f,
-                targetValue = 0.28f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(5000, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "hero_shimmer_alpha"
-            )
             val heroDarkMid = Color(
                 red = animatedArtistColor.red * 0.45f,
                 green = animatedArtistColor.green * 0.45f,
@@ -1188,9 +1168,9 @@ fun ArtistDetailSheetModal(
                                     modifier = Modifier
                                         .matchParentSize()
                                         .graphicsLayer {
-                                            scaleX = heroShimmerScale
-                                            scaleY = heroShimmerScale
-                                            alpha = heroShimmerAlpha
+                                            scaleX = 1.12f
+                                            scaleY = 1.12f
+                                            alpha = 0.20f
                                         }
                                         .then(
                                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
