@@ -674,7 +674,7 @@ fun SearchScreen(
             .padding(top = searchTopInset, start = 16.dp, end = 16.dp)
     ) {
         val containerShape = RoundedCornerShape(24.dp)
-        val glassSurface = if (isDark) Color(0xDB1C1C22) else Color(0xD8FFFFFF)
+        val glassSurface = if (isDark) Color(0xFF1C1C22) else Color(0xFFFFFFFF)
 
         Column(
             modifier = Modifier
